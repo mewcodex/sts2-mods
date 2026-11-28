@@ -262,7 +262,7 @@ function formatDescription(state, keywords) {
 }
 
 function drawCard(context, state, keywords, layers, icons, shape, rarity, tint) {
-  const {pixels, frame, border, banner, plaque, cost} = layers;
+  const {pixels, frame, border, banner, plaque, cost, starCost} = layers;
   context.save();
   context.shadowColor = "#0a0606a6";
   context.shadowBlur = 22;
@@ -311,7 +311,15 @@ function drawCard(context, state, keywords, layers, icons, shape, rarity, tint) 
     drawCost(context, cost, state.costKind === "x" ? "X" : String(state.cost), -20, -12, 92,
       ["custom", "curse"].includes(state.palette) ? tint : null);
   }
-  if (state.stars) drawCost(context, icons.star, state.stars, 421, -4, 69);
+  if (state.stars) {
+    // v0.114 card scene: a 58-unit star at (-36, 22) relative to the 300-unit frame.
+    const scale = cardWidth / 300;
+    const x = -36 * scale;
+    const y = 22 * scale;
+    const size = 58 * scale;
+    context.drawImage(starCost, x, y, size, size);
+    drawTitle(context, state.stars, x + size / 2, y + size / 2, 30 * scale, 22 * scale, "#175561");
+  }
   let size = 30;
   const atoms = tokenize(formatDescription(state, keywords));
   let lines = wrapAtoms(context, atoms, 393, size);
@@ -343,11 +351,12 @@ export async function renderCard(canvas, state, keywords, options = {}) {
   const tint = state.palette === "custom" ? state.color : palettes[state.palette][1];
   const energyPool = ["custom", "curse"].includes(state.palette) ? "colorless" : state.palette;
   const paletteKeys = Object.keys(palettes).slice(0, 7);
-  const [background, frame, border, banner, plaque, cost, star, tipTexture, portrait, ...energy] = await Promise.all([
+  const [background, frame, border, banner, plaque, cost, starCost, star, tipTexture, portrait, ...energy] = await Promise.all([
     loadImage(imageAsset("main-menu")), loadImage(imageAsset("frame-" + shape)),
     loadImage(imageAsset(rarity + "-border-" + shape)), loadImage(imageAsset(rarity + "-banner")),
     loadImage(imageAsset(rarity + "-type-plaque")),
     loadImage(imageAsset("cost-" + energyPool)),
+    state.stars ? loadImage(imageAsset("cost-star")) : null,
     loadImage(imageAsset("star")), loadImage(imageAsset("tooltip")),
     loadPortrait(state.art).catch(() => loadImage(fallbackArt)),
     ...paletteKeys.map((key) => loadImage(imageAsset("energy-" + key))),
@@ -361,7 +370,8 @@ export async function renderCard(canvas, state, keywords, options = {}) {
   const tips = addTooltipLayout(context, rawTips);
   const tipsHeight = tips.reduce((height, tip) => height + tip.height + 10, -10);
   const margin = 43;
-  const width = cardWidth + margin * 2 + (tips.length ? tips[0].width + 32 : 0);
+  const leftMargin = state.stars ? 70 : margin;
+  const width = cardWidth + leftMargin + margin + (tips.length ? tips[0].width + 32 : 0);
   const height = Math.max(cardHeight, tipsHeight) + margin * 2;
   const scale = options.scale ?? 1;
   canvas.width = width * scale;
@@ -371,17 +381,17 @@ export async function renderCard(canvas, state, keywords, options = {}) {
   context.fillStyle = "rgba(16, 14, 25, .18)";
   context.fillRect(0, 0, width, height);
   context.save();
-  context.translate(margin, (height - cardHeight) / 2);
+  context.translate(leftMargin, (height - cardHeight) / 2);
   drawCard(context, state, keywords, {
     pixels: portraitLayer(portrait, state.art),
     frame: coloredFrame(frame, tint),
-    border, banner, plaque, cost,
+    border, banner, plaque, cost, starCost,
   }, icons, shape, rarity, tint);
   context.restore();
 
   let y = (height - tipsHeight) / 2;
   for (const tip of tips) {
-    const x = margin + cardWidth + 32;
+    const x = leftMargin + cardWidth + 32;
     context.drawImage(tipTexture, x, y, tip.width, tip.height);
     drawTitle(context, tip.title.trim(), x + 18, y + 30, tip.width - 36, 24, "#462e23", "left");
     drawLines(context, tip.lines, {x: x + 18, y: y + 51, width: tip.width - 36, size: 20, lineHeight: 25, align: "left"}, icons);
