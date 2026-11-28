@@ -1,4 +1,4 @@
-import {artPath, handHighlights, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=9";
+import {artPath, handHighlights, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=10";
 
 const $ = (id) => document.getElementById(id);
 const catalog = await loadCatalog();

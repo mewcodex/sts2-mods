@@ -58,12 +58,11 @@ const cardScale = 1.6;
 const cardWidth = frameWidth * cardScale;
 const cardHeight = Math.round(frameHeight * cardScale);
 export const handHighlights = {
-  none: {label: "无高亮", color: null},
-  playable: {label: "青色 · 可打出", color: "#00f4fc"},
-  gold: {label: "黄色", color: "#ffc800"},
-  red: {label: "红色", color: "#d40054"},
+  none: {label: "无高亮"},
+  playable: {label: "青色 · 可打出"},
+  gold: {label: "黄色"},
+  red: {label: "红色"},
 };
-const highlightLayers = new Map();
 const energyPools = ["ironclad", "silent", "defect", "necrobinder", "regent", "fool", "colorless"];
 const loadedImages = new Map();
 const tintedFrames = new Map();
@@ -450,38 +449,17 @@ function drawAncientFace(context, portrait, art, assets) {
   context.restore();
 }
 
-const haloPadding = 26;
-
-function drawHandHighlight(context, color) {
-  if (!color) return;
-  if (!highlightLayers.has(color)) {
-    const resolution = 2;
-    const width = cardWidth + haloPadding * 2;
-    const height = cardHeight + haloPadding * 2;
-    const layer = offscreen(width * resolution, height * resolution);
-    const rim = layer.getContext("2d");
-    rim.scale(resolution, resolution);
-    rim.beginPath();
-    rim.roundRect(haloPadding - 2, haloPadding - 2, cardWidth + 4, cardHeight + 4, 17);
-    rim.strokeStyle = color;
-    rim.filter = "blur(12px)";
-    rim.globalAlpha = .7;
-    rim.lineWidth = 12;
-    rim.stroke();
-    rim.filter = "blur(2px)";
-    rim.globalAlpha = .95;
-    rim.lineWidth = 5;
-    rim.stroke();
-    rim.filter = "none";
-    rim.globalCompositeOperation = "destination-out";
-    rim.globalAlpha = 1;
-    rim.beginPath();
-    rim.roundRect(haloPadding, haloPadding, cardWidth, cardHeight, 15);
-    rim.fill();
-    highlightLayers.set(color, layer);
-  }
-  const layer = highlightLayers.get(color);
-  context.drawImage(layer, -haloPadding, -haloPadding, layer.width / 2, layer.height / 2);
+function drawHandHighlight(context, highlight) {
+  if (!highlight) return;
+  // The v0.114 card_ripple shader was captured at width 0.075 on black at
+  // twice the editor scale, with the Godot card origin at the image center.
+  const width = highlight.width / 2;
+  const height = highlight.height / 2;
+  context.save();
+  context.globalCompositeOperation = "lighter";
+  context.drawImage(highlight, (cardWidth - width) / 2,
+    (frameHeight * cardScale - height) / 2, width, height);
+  context.restore();
 }
 
 function drawCardBanner(context, banner, ancient) {
@@ -567,7 +545,9 @@ export async function renderCard(canvas, state, catalog, options = {}) {
   const rarity = Object.hasOwn(outlineColors, state.rarity) ? state.rarity : "common";
   const isAncient = rarity === "ancient";
   const energyPool = energyPools.includes(state.palette) ? state.palette : "colorless";
-  const [background, frame, border, banner, plaque, cost, starCost, star, tipTexture, portrait, ancient, energy] = await Promise.all([
+  const highlightAsset = state.highlight !== "none" && Object.hasOwn(handHighlights, state.highlight)
+    ? loadImage(imageAsset("hand-highlight-" + state.highlight)) : null;
+  const [background, frame, border, banner, plaque, cost, starCost, star, tipTexture, portrait, ancient, energy, highlight] = await Promise.all([
     loadImage(imageAsset("main-menu")),
     isAncient ? null : loadImage(imageAsset("frame-" + shape)),
     isAncient ? null : loadImage(imageAsset(rarity + "-border-" + portraitShape)),
@@ -579,6 +559,7 @@ export async function renderCard(canvas, state, catalog, options = {}) {
     loadPortrait(state.art).catch(() => loadImage(fallbackArt)),
     isAncient ? loadAncientFace(portraitShape) : null,
     Promise.all(energyPools.map((key) => loadImage(imageAsset("energy-" + key)))),
+    highlightAsset,
     loadCardFonts(state, language, typeLabel),
   ]);
   if (options.isCurrent && !options.isCurrent()) return;
@@ -602,7 +583,7 @@ export async function renderCard(canvas, state, catalog, options = {}) {
   context.fillRect(0, 0, width, height);
   context.save();
   context.translate(leftMargin, (height - cardHeight) / 2);
-  drawHandHighlight(context, handHighlights[state.highlight]?.color);
+  drawHandHighlight(context, highlight);
   drawCard(context, state, catalog, {
     portrait,
     frame: frame && frameTint(frame, state.palette, state.color),
