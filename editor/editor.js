@@ -1,4 +1,4 @@
-import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=4";
+import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=7";
 
 const $ = (id) => document.getElementById(id);
 const catalog = await loadCatalog();

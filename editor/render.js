@@ -419,6 +419,18 @@ function drawAncientFace(context, portrait, art, assets) {
   context.restore();
 }
 
+function drawCardBanner(context, banner, ancient) {
+  // Restore AtlasTexture.margin before applying the scene's cover scaling.
+  const logicalWidth = banner.width + (ancient ? 0 : 2);
+  const logicalHeight = banner.height + (ancient ? 0 : 25);
+  const offsetX = ancient ? 0 : 1;
+  const offsetY = ancient ? 0 : 23;
+  const scale = Math.max(327 / logicalWidth, 83 / logicalHeight);
+  const x = -13 + (327 - logicalWidth * scale) / 2 + offsetX * scale;
+  const y = 4 + (83 - logicalHeight * scale) / 2 + offsetY * scale;
+  context.drawImage(banner, x, y, banner.width * scale, banner.height * scale);
+}
+
 function drawCard(context, state, catalog, layers, icons, rarity, language, typeLabel) {
   const {portrait, frame, border, banner, plaque, cost, starCost, ancient} = layers;
   // CardContainer coordinates translated from the frame center to its top-left.
@@ -440,7 +452,7 @@ function drawCard(context, state, catalog, layers, icons, rarity, language, type
   drawDescription(context, state, catalog, icons, language);
   if (!ancient) context.drawImage(border, 12.5, 47, 275, 210);
 
-  context.drawImage(banner, -13, 4, 327, 83);
+  drawCardBanner(context, banner, Boolean(ancient));
   if (ancient) {
     const {flame} = ancient;
     context.drawImage(flame, 152 - flame.width * .3, -1 - flame.height * .3, flame.width * .6, flame.height * .6);
