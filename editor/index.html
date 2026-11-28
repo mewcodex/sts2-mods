@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="可视化编辑、分享和导出《杀戮尖塔 2》二创卡牌。">
+  <title>卡牌编辑器 · Alriph</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="editor.css">
+  <script type="module" src="editor.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="editor-wrap top-inner">
+      <a class="brand" href="../">Alriph</a>
+      <nav aria-label="页面导航"><a href="../">模组下载</a><a href="./" aria-current="page">卡牌编辑器</a></nav>
+    </div>
+  </header>
+  <main class="editor-wrap">
+    <header class="editor-heading">
+      <div><p class="game">Slay the Spire 2</p><h1>卡牌编辑器</h1></div>
+      <div class="actions">
+        <button id="import" type="button">导入代码</button>
+        <button id="share" type="button">分享代码</button>
+        <button id="export" class="primary" type="button">导出 PNG</button>
+      </div>
+    </header>
+    <p id="message" class="message" role="status" aria-live="polite" hidden></p>
+
+    <div class="editor-grid">
+      <div class="settings">
+        <section class="panel" aria-labelledby="card-properties">
+          <h2 id="card-properties">卡牌属性</h2>
+          <label>卡名<input id="name" type="text" maxlength="60"></label>
+          <div class="two">
+            <label>配色<select id="palette"></select></label>
+            <label>卡牌类型<select id="type"></select></label>
+          </div>
+          <div id="custom-color" class="rgb" hidden>
+            <label class="swatch">颜色<input id="color" type="color" aria-label="自定义卡牌颜色"></label>
+            <label>R<input id="color-r" type="number" min="0" max="255"></label>
+            <label>G<input id="color-g" type="number" min="0" max="255"></label>
+            <label>B<input id="color-b" type="number" min="0" max="255"></label>
+          </div>
+          <div class="two">
+            <label>稀有度<select id="rarity"></select></label>
+            <label>能量费用<select id="cost-kind"><option value="fixed">固定</option><option value="x">X</option><option value="none">无费用图标</option></select></label>
+          </div>
+          <div class="two">
+            <label id="cost-field">能量数值<input id="cost" type="number" min="0" max="99"></label>
+            <label>星星费用<input id="stars" type="text" maxlength="2" placeholder="无，可填 X"></label>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="card-art">
+          <h2 id="card-art">卡图</h2>
+          <label>搜索原版卡图 <input id="art-search" type="search" placeholder="中文名、英文名或卡牌 ID" autocomplete="off" aria-controls="art-results"></label>
+          <p class="muted" id="art-summary"></p>
+          <ul id="art-results" class="art-results" aria-label="原版卡图搜索结果" hidden></ul>
+          <div class="actions art-actions">
+            <label class="button file-button">上传图片<input id="upload" type="file" accept="image/png,image/jpeg,image/webp,image/avif,image/gif,image/bmp"></label>
+            <button type="button" id="clear-art">清除卡图</button>
+          </div>
+          <details>
+            <summary>滤镜与构图</summary>
+            <div class="filters">
+              <label>红色 <output for="filter-r"></output><input id="filter-r" type="range" min="0" max="200"></label>
+              <label>绿色 <output for="filter-g"></output><input id="filter-g" type="range" min="0" max="200"></label>
+              <label>蓝色 <output for="filter-b"></output><input id="filter-b" type="range" min="0" max="200"></label>
+              <label>缩放 <output for="zoom"></output><input id="zoom" type="range" min="100" max="240"></label>
+              <label>水平位置 <output for="offset-x"></output><input id="offset-x" type="range" min="-100" max="100"></label>
+              <label>垂直位置 <output for="offset-y"></output><input id="offset-y" type="range" min="-100" max="100"></label>
+            </div>
+            <div class="actions transform-actions">
+              <label class="check"><input id="flip-x" type="checkbox">水平翻转</label>
+              <label class="check"><input id="flip-y" type="checkbox">垂直翻转</label>
+              <button id="reset-art" type="button">重置</button>
+            </div>
+          </details>
+        </section>
+      </div>
+
+      <div class="settings">
+        <section class="panel" aria-labelledby="description-title">
+          <h2 id="description-title">卡牌描述</h2>
+          <div class="format-tools" id="format-tools" aria-label="快捷插入描述语法">
+            <button type="button" data-format="energy" title="{energyPrefix:energyIcons(1)}">能量图标</button>
+            <button type="button" data-format="stars" title="{singleStarIcon}">星星图标</button>
+            <button type="button" data-format="gold" title="[gold]文字[/gold]">高亮</button>
+            <select id="markup-color" aria-label="文字颜色"><option value="">文字颜色</option><option value="blue">蓝色</option><option value="red">红色</option><option value="purple">紫色</option><option value="green">绿色</option><option value="aqua">青色</option></select>
+            <button type="button" data-format="line" title="插入换行">换行</button>
+          </div>
+          <label class="sr-only" for="description">描述语法</label>
+          <textarea id="description" rows="8" maxlength="1400" spellcheck="false"></textarea>
+          <p class="muted">选中文字后可套用格式。支持 <code>[gold]…[/gold]</code>、<code>[E]</code>、<code>energyIcons(n)</code> 和星星图标。</p>
+          <fieldset>
+            <legend>关键词</legend>
+            <div id="keywords" class="keywords"></div>
+          </fieldset>
+        </section>
+
+        <section class="panel" aria-labelledby="tips-title">
+          <div class="panel-heading">
+            <h2 id="tips-title">悬浮提示</h2>
+            <button id="add-tip" type="button">添加提示</button>
+          </div>
+          <p class="muted">手动填写标题与说明。关闭「展开提示」后，悬停卡牌可预览。</p>
+          <div id="tips" class="tips"></div>
+          <template id="tip-template">
+            <div class="tip">
+              <div class="two tip-heading">
+                <label>标题<input data-field="title" type="text" maxlength="60"></label>
+                <button data-remove type="button">移除提示</button>
+              </div>
+              <label>说明<textarea data-field="body" rows="3" maxlength="420" placeholder="支持描述语法"></textarea></label>
+            </div>
+          </template>
+        </section>
+      </div>
+
+      <section class="panel preview-panel" aria-labelledby="preview-title">
+        <div class="panel-heading">
+          <h2 id="preview-title">实时预览</h2>
+          <label class="check"><input id="show-tips" type="checkbox" checked>展开提示</label>
+        </div>
+        <div id="stage" class="stage">
+          <canvas id="preview" width="590" height="756" tabindex="0" aria-label="当前卡牌预览。聚焦可显示悬浮提示。"></canvas>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="editor-wrap editor-footer">原版卡图与主菜单背景 © Mega Crit。<a href="https://github.com/mewcodex/DownfallConpendium2">卡面渲染参考 DownfallConpendium2</a></footer>
+
+  <dialog id="code-dialog" aria-labelledby="dialog-title">
+    <form method="dialog" class="panel">
+      <div class="panel-heading"><h2 id="dialog-title">分享代码</h2><button value="close" type="submit">关闭</button></div>
+      <p id="dialog-help" class="muted"></p>
+      <label class="sr-only" for="code">卡牌代码</label>
+      <textarea id="code" rows="9" spellcheck="false" autocomplete="off"></textarea>
+      <p id="code-status" class="message" role="status" hidden></p>
+      <div class="actions"><button id="code-action" class="primary" type="button">复制代码</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

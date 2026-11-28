@@ -72,6 +72,8 @@ footer { padding: 1.6rem 0 2.2rem; font-size: .94rem; }
 footer a { color: var(--muted); }
 
 @media (max-width: 35rem) {
+  .top-inner { gap: .65rem; }
+  .top-inner nav { flex-wrap: wrap; justify-content: flex-end; gap: .2rem .7rem; }
   article { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
   .download { justify-self: start; }
 }

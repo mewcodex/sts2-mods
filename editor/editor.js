@@ -1,0 +1,498 @@
+import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js";
+
+const $ = (id) => document.getElementById(id);
+const catalog = await loadCatalog();
+const artIndex = new Map(catalog.art.map(([id, zh, en]) => [id, {id, zh, en}]));
+const defaultArt = () => ({
+  kind: "native", value: artIndex.has("pommel_strike") ? "pommel_strike" : "strike_ironclad",
+  filter: [100, 100, 100], zoom: 100, offsetX: 0, offsetY: 0, flipX: false, flipY: false,
+});
+const initial = {
+  name: "剑柄打击", palette: "ironclad", color: "#9c62b1",
+  type: "attack", rarity: "common", costKind: "fixed", cost: 1, stars: "",
+  keywords: [], description: "造成9点伤害。\n抽1张牌。", tips: [], art: defaultArt(),
+};
+const maxTips = 8;
+const codePrefix = "STS2C1.";
+const maxCodeLength = 2_500_000;
+let state = structuredClone(initial);
+let revision = 0;
+let artOperation = 0;
+let renderQueued = false;
+let hover = false;
+let dialogMode = "share";
+
+async function loadCatalog() {
+  try {
+    const response = await fetch("assets/catalog.json");
+    if (!response.ok) throw new Error("目录不可用");
+    return await response.json();
+  } catch {
+    $("message").hidden = false;
+    $("message").textContent = "无法载入原版卡图目录，请刷新在线页面重试。";
+    throw new Error("Card editor catalog unavailable");
+  }
+}
+
+function options(id, values) {
+  for (const [key, value] of Object.entries(values)) {
+    $(id).add(new Option(Array.isArray(value) ? value[0] : value, key));
+  }
+}
+
+function bounded(value, min, max, fallback) {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, Math.round(value))) : fallback;
+}
+
+function string(value, length) {
+  return typeof value === "string" ? value.slice(0, length) : "";
+}
+
+function choice(value, choices, fallback) {
+  return Object.hasOwn(choices, value) ? value : fallback;
+}
+
+function stars(value) {
+  return /^(?:\d{1,2}|x)$/i.test(value) ? value.toUpperCase() : "";
+}
+
+function validateState(input) {
+  if (!input || typeof input !== "object" || typeof input.description !== "string") {
+    throw new Error("代码没有有效的卡牌数据。");
+  }
+  const art = input.art || {};
+  const artwork = {...defaultArt(), kind: "none", value: ""};
+  if (art.kind === "native" && artIndex.has(art.value)) {
+    artwork.kind = "native";
+    artwork.value = art.value;
+  } else if (art.kind === "upload" && typeof art.value === "string" &&
+    /^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(art.value) &&
+    art.value.length < 1_700_000) {
+    artwork.kind = "upload";
+    artwork.value = art.value;
+  }
+  artwork.filter = [0, 1, 2].map((i) => bounded(art.filter?.[i], 0, 200, 100));
+  artwork.zoom = bounded(art.zoom, 100, 240, 100);
+  artwork.offsetX = bounded(art.offsetX, -100, 100, 0);
+  artwork.offsetY = bounded(art.offsetY, -100, 100, 0);
+  artwork.flipX = art.flipX === true;
+  artwork.flipY = art.flipY === true;
+  return {
+    name: string(input.name, 60),
+    palette: choice(input.palette, palettes, initial.palette),
+    color: /^#[a-f\d]{6}$/i.test(input.color) ? input.color.toLowerCase() : initial.color,
+    type: choice(input.type, types, initial.type),
+    rarity: choice(input.rarity, rarities, initial.rarity),
+    costKind: ["fixed", "x", "none"].includes(input.costKind) ? input.costKind : "fixed",
+    cost: bounded(input.cost, 0, 99, initial.cost),
+    stars: stars(string(input.stars, 2)),
+    description: string(input.description, 1400),
+    keywords: Array.isArray(input.keywords) ? keywordOrder.filter((key) => input.keywords.includes(key)) : [],
+    tips: Array.isArray(input.tips) ? input.tips.slice(0, maxTips).map((tip) => ({
+      title: string(tip?.title, 60), body: string(tip?.body, 420),
+    })) : [],
+    art: artwork,
+  };
+}
+
+function message(text = "") {
+  $("message").hidden = !text;
+  $("message").textContent = text;
+}
+
+function schedulePreview() {
+  revision++;
+  if (renderQueued) return;
+  renderQueued = true;
+  requestAnimationFrame(async () => {
+    renderQueued = false;
+    const frame = revision;
+    try {
+      await renderCard($("preview"), structuredClone(state), catalog.keywords, {
+        showTips: $("show-tips").checked || hover || document.activeElement === $("preview"),
+        isCurrent: () => frame === revision,
+      });
+    } catch (error) {
+      if (frame === revision) message(error.message);
+    }
+  });
+}
+
+function updatePaletteControls() {
+  $("custom-color").hidden = state.palette !== "custom";
+  $("color").value = state.color;
+  ["r", "g", "b"].forEach((key, i) => {
+    $("color-" + key).value = Number.parseInt(state.color.slice(1 + i * 2, 3 + i * 2), 16);
+  });
+}
+
+function updateArtSummary() {
+  const label = state.art.kind === "upload" ? "已选：上传图片" :
+    state.art.kind === "native" ? "已选：" + artIndex.get(state.art.value)?.zh : "未选择卡图";
+  $("art-summary").textContent = label;
+}
+
+const artRanges = [
+  ["filter-r", "filter", 0], ["filter-g", "filter", 1], ["filter-b", "filter", 2],
+  ["zoom", "zoom"], ["offset-x", "offsetX"], ["offset-y", "offsetY"],
+];
+
+function refreshArtControls() {
+  for (const [id, key, channel] of artRanges) {
+    $(id).value = channel === undefined ? state.art[key] : state.art[key][channel];
+    $(id).previousElementSibling.value = $(id).value + "%";
+  }
+  $("flip-x").checked = state.art.flipX;
+  $("flip-y").checked = state.art.flipY;
+  updateArtSummary();
+}
+
+function renderTipEditors() {
+  const root = $("tips");
+  root.replaceChildren();
+  state.tips.forEach((tip, index) => {
+    const template = $("tip-template").content.cloneNode(true);
+    for (const input of template.querySelectorAll("[data-field]")) {
+      const key = input.dataset.field;
+      input.value = tip[key];
+      input.addEventListener("input", () => {
+        tip[key] = input.value;
+        schedulePreview();
+      });
+    }
+    template.querySelector("[data-remove]").addEventListener("click", () => {
+      state.tips.splice(index, 1);
+      renderTipEditors();
+      $("add-tip").focus();
+      schedulePreview();
+    });
+    root.append(template);
+  });
+  $("add-tip").disabled = state.tips.length >= maxTips;
+}
+
+function syncForm() {
+  for (const id of ["name", "palette", "type", "rarity", "cost", "stars", "description"]) $(id).value = state[id];
+  $("cost-kind").value = state.costKind;
+  $("cost-field").hidden = state.costKind !== "fixed";
+  updatePaletteControls();
+  refreshArtControls();
+  renderTipEditors();
+  for (const input of $("keywords").querySelectorAll("input")) input.checked = state.keywords.includes(input.value);
+}
+
+function searchArts() {
+  const results = $("art-results");
+  const query = $("art-search").value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  results.replaceChildren();
+  results.hidden = !query.length;
+  if (!query.length) return;
+  let count = 0;
+  for (const [id, zh, en] of catalog.art) {
+    const searchable = (zh + " " + en + " " + id).toLocaleLowerCase();
+    if (!query.every((term) => searchable.includes(term))) continue;
+    const row = document.createElement("li");
+    const pick = document.createElement("button");
+    pick.type = "button";
+    pick.dataset.art = id;
+    const thumb = new Image();
+    thumb.src = artPath(id);
+    thumb.alt = "";
+    thumb.loading = "lazy";
+    const labels = document.createElement("span");
+    const alias = document.createElement("small");
+    labels.textContent = zh;
+    alias.textContent = en;
+    labels.append(alias);
+    pick.append(thumb, labels);
+    row.append(pick);
+    results.append(row);
+    if (++count === 32) break;
+  }
+  if (!count) {
+    const empty = document.createElement("li");
+    empty.textContent = "没有找到匹配的卡图。";
+    results.append(empty);
+  }
+}
+
+async function prepareUpload(file) {
+  if (!file || !file.type.startsWith("image/") || file.size > 24 * 1024 * 1024) {
+    throw new Error("请选择 24 MB 以内的图片。");
+  }
+  const image = await createImageBitmap(file).catch(() => {
+    throw new Error("无法读取这张图片，请尝试 PNG、JPG 或 WebP。");
+  });
+  try {
+    const scale = Math.min(1, 1000 / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+    for (const quality of [.88, .72, .55]) {
+      const value = canvas.toDataURL("image/webp", quality);
+      if (value.length < 1_700_000) return value;
+    }
+    throw new Error("图片太大，无法加入分享代码。");
+  } finally {
+    image.close();
+  }
+}
+
+function insertFormat(before, after = "", fallback = "") {
+  const input = $("description");
+  const start = input.selectionStart;
+  const end = input.selectionEnd;
+  const middle = after ? input.value.slice(start, end) || fallback : "";
+  const insertion = before + middle + after;
+  if (input.value.length + insertion.length - (end - start) > input.maxLength) {
+    message("描述已超过可编辑长度。");
+    return;
+  }
+  input.setRangeText(insertion, start, end, "end");
+  if (after) input.setSelectionRange(start + before.length, start + before.length + middle.length);
+  input.focus();
+  input.dispatchEvent(new Event("input"));
+}
+
+function codeForCard() {
+  const bytes = new TextEncoder().encode(JSON.stringify(state));
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return codePrefix + btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+}
+
+async function cardFromCode(value) {
+  const trimmed = value.trim();
+  if (!trimmed.startsWith(codePrefix) || trimmed.length > maxCodeLength) throw new Error("请输入完整的 STS2C1 卡牌代码。");
+  let payload;
+  try {
+    const data = trimmed.slice(codePrefix.length);
+    if (!/^[a-z\d_-]+$/i.test(data)) throw new Error();
+    const bytes = Uint8Array.from(atob(data.replaceAll("-", "+").replaceAll("_", "/")), (char) => char.charCodeAt(0));
+    payload = JSON.parse(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+  } catch {
+    throw new Error("卡牌代码已损坏，或被复制得不完整。");
+  }
+  const next = validateState(payload);
+  if (payload.art?.kind === "upload") {
+    if (next.art.kind !== "upload") throw new Error("代码中的上传图片无效。");
+    const image = new Image();
+    image.src = next.art.value;
+    await image.decode().catch(() => { throw new Error("无法读取代码中的图片。"); });
+  }
+  return next;
+}
+
+function codeStatus(text = "") {
+  $("code-status").textContent = text;
+  $("code-status").hidden = !text;
+}
+
+function openCode(mode) {
+  dialogMode = mode;
+  const sharing = mode === "share";
+  $("dialog-title").textContent = sharing ? "分享代码" : "导入代码";
+  $("dialog-help").textContent = sharing ? "代码包含整张卡牌及上传的卡图，可在此编辑器中导入。" : "粘贴卡牌代码，导入后将替换当前编辑内容。";
+  $("code").value = sharing ? codeForCard() : "";
+  $("code").readOnly = sharing;
+  $("code-action").textContent = sharing ? "复制代码" : "导入卡牌";
+  codeStatus();
+  $("code-dialog").showModal();
+  $("code").focus();
+  if (sharing) $("code").select();
+}
+
+options("palette", palettes);
+options("type", types);
+options("rarity", rarities);
+for (const id of keywordOrder) {
+  const [label, description] = catalog.keywords[id];
+  const wrapper = document.createElement("label");
+  wrapper.className = "check";
+  wrapper.title = description.replace(/\[\/?\w+\]/g, "");
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.value = id;
+  input.addEventListener("change", () => {
+    state.keywords = [...$("keywords").querySelectorAll("input:checked")].map((item) => item.value);
+    schedulePreview();
+  });
+  wrapper.append(input, label);
+  $("keywords").append(wrapper);
+}
+for (const id of ["name", "type", "rarity", "description"]) {
+  $(id).addEventListener("input", () => { state[id] = $(id).value; schedulePreview(); });
+}
+$("palette").addEventListener("input", () => {
+  state.palette = $("palette").value;
+  updatePaletteControls();
+  schedulePreview();
+});
+$("color").addEventListener("input", () => {
+  state.color = $("color").value;
+  updatePaletteControls();
+  schedulePreview();
+});
+for (const id of ["color-r", "color-g", "color-b"]) {
+  $(id).addEventListener("input", () => {
+    if (!Number.isFinite($(id).valueAsNumber)) return;
+    state.color = "#" + ["r", "g", "b"].map((key) =>
+      bounded($("color-" + key).valueAsNumber, 0, 255, 0).toString(16).padStart(2, "0")).join("");
+    $("color").value = state.color;
+    schedulePreview();
+  });
+  $(id).addEventListener("change", updatePaletteControls);
+}
+$("cost-kind").addEventListener("input", () => {
+  state.costKind = $("cost-kind").value;
+  $("cost-field").hidden = state.costKind !== "fixed";
+  schedulePreview();
+});
+$("cost").addEventListener("input", () => {
+  state.cost = bounded($("cost").valueAsNumber, 0, 99, 0);
+  schedulePreview();
+});
+$("cost").addEventListener("change", () => { $("cost").value = state.cost; });
+$("stars").addEventListener("input", () => {
+  state.stars = stars($("stars").value);
+  schedulePreview();
+});
+$("stars").addEventListener("change", () => { $("stars").value = state.stars; });
+
+const formats = {
+  energy: ["{energyPrefix:energyIcons(1)}"],
+  stars: ["{singleStarIcon}"],
+  gold: ["[gold]", "[/gold]", "关键词"],
+  line: ["\n"],
+};
+$("format-tools").addEventListener("click", (event) => {
+  const format = event.target.closest("[data-format]")?.dataset.format;
+  if (format) insertFormat(...formats[format]);
+});
+$("markup-color").addEventListener("change", () => {
+  const color = $("markup-color").value;
+  if (color) insertFormat("[" + color + "]", "[/" + color + "]", "文字");
+  $("markup-color").value = "";
+});
+
+$("art-search").addEventListener("input", searchArts);
+$("art-results").addEventListener("click", (event) => {
+  const pick = event.target.closest("button[data-art]");
+  if (!pick) return;
+  artOperation++;
+  state.art.kind = "native";
+  state.art.value = pick.dataset.art;
+  $("art-search").value = "";
+  searchArts();
+  updateArtSummary();
+  message();
+  schedulePreview();
+});
+$("upload").addEventListener("change", async () => {
+  const file = $("upload").files[0];
+  if (!file) return;
+  const token = ++artOperation;
+  try {
+    const value = await prepareUpload(file);
+    if (token !== artOperation) return;
+    state.art.kind = "upload";
+    state.art.value = value;
+    updateArtSummary();
+    schedulePreview();
+    message();
+  } catch (error) {
+    if (token === artOperation) message(error.message);
+  } finally {
+    $("upload").value = "";
+  }
+});
+$("clear-art").addEventListener("click", () => {
+  artOperation++;
+  state.art.kind = "none";
+  state.art.value = "";
+  updateArtSummary();
+  schedulePreview();
+});
+$("reset-art").addEventListener("click", () => {
+  state.art = {...defaultArt(), kind: state.art.kind, value: state.art.value};
+  refreshArtControls();
+  schedulePreview();
+});
+for (const [id, key, channel] of artRanges) {
+  $(id).addEventListener("input", () => {
+    if (channel === undefined) state.art[key] = Number($(id).value);
+    else state.art[key][channel] = Number($(id).value);
+    $(id).previousElementSibling.value = $(id).value + "%";
+    schedulePreview();
+  });
+}
+for (const [id, key] of [["flip-x", "flipX"], ["flip-y", "flipY"]]) {
+  $(id).addEventListener("change", () => { state.art[key] = $(id).checked; schedulePreview(); });
+}
+$("add-tip").addEventListener("click", () => {
+  if (state.tips.length >= maxTips) return;
+  state.tips.push({title: "", body: ""});
+  renderTipEditors();
+  $("tips").lastElementChild.querySelector("input").focus();
+});
+$("stage").addEventListener("pointerenter", () => { hover = true; schedulePreview(); });
+$("stage").addEventListener("pointerleave", () => { hover = false; schedulePreview(); });
+$("preview").addEventListener("focus", schedulePreview);
+$("preview").addEventListener("blur", schedulePreview);
+$("show-tips").addEventListener("change", schedulePreview);
+
+$("import").addEventListener("click", () => openCode("import"));
+$("share").addEventListener("click", () => openCode("share"));
+$("code-action").addEventListener("click", async () => {
+  codeStatus();
+  if (dialogMode === "share") {
+    try {
+      await navigator.clipboard.writeText($("code").value);
+      codeStatus("已复制。");
+    } catch {
+      $("code").focus();
+      $("code").select();
+      codeStatus("已选中代码，可手动复制。");
+    }
+    return;
+  }
+  $("code-action").disabled = true;
+  try {
+    state = await cardFromCode($("code").value);
+    artOperation++;
+    syncForm();
+    schedulePreview();
+    $("code-dialog").close();
+    message("已导入卡牌。");
+  } catch (error) {
+    codeStatus(error.message);
+  } finally {
+    $("code-action").disabled = false;
+  }
+});
+
+$("export").addEventListener("click", async () => {
+  $("export").disabled = true;
+  message();
+  try {
+    const snapshot = structuredClone(state);
+    const canvas = document.createElement("canvas");
+    await renderCard(canvas, snapshot, catalog.keywords, {showTips: true, scale: 2});
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("无法导出图片。");
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = (snapshot.name.trim().replace(/[<>:"/\\|?*]+/g, "_") || "STS2-卡牌") + ".png";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 30_000);
+  } catch (error) {
+    message(error.message);
+  } finally {
+    $("export").disabled = false;
+  }
+});
+
+syncForm();
+schedulePreview();
