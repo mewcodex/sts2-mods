@@ -61,11 +61,11 @@ const energyPools = ["ironclad", "silent", "defect", "necrobinder", "regent", "f
 const loadedImages = new Map();
 const tintedFrames = new Map();
 const fallbackArt = "assets/placeholder.webp";
-const imageAsset = (name) => "assets/" + name + ".webp?v=3";
+const imageAsset = (name) => "assets/" + name + ".webp?v=8";
 let uploadCache;
 
 export function artPath(id) {
-  return "assets/portraits/" + id + ".webp";
+  return "assets/portraits/" + id + ".webp?v=8";
 }
 
 function loadImage(path) {
@@ -288,7 +288,7 @@ function wrapAtoms(context, atoms, width, size, language) {
 }
 
 function drawLines(context, lines, style, icons) {
-  const {x, y, width, size, lineHeight, language, wrapTightening = 0, align = "center"} = style;
+  const {x, y, width, size, lineHeight, language, wrapTightening = 0, baselineShift = 0, align = "center"} = style;
   context.textAlign = "left";
   context.textBaseline = "middle";
   let top = y;
@@ -304,7 +304,7 @@ function drawLines(context, lines, style, icons) {
       } else {
         context.font = font(size, {...atom, emphasis: true}, language);
         context.fillStyle = colors[atom.color] || baseText;
-        context.fillText(atom.text, start, center - (language === "zhs" ? 1.5 : 0));
+        context.fillText(atom.text, start, center - (language === "zhs" ? 1.5 : 0) + baselineShift);
       }
       start += atom.width;
     }
@@ -312,7 +312,7 @@ function drawLines(context, lines, style, icons) {
 }
 
 function drawTitle(context, text, x, y, width, size, options = {}) {
-  const {outline, align = "center", stroke = 4, language = "eng", bold = true, tracking = 0} = options;
+  const {outline, align = "center", stroke = 4, language = "eng", bold = true, tracking = 0, shadow = false} = options;
   context.save();
   context.letterSpacing = tracking + "px";
   context.font = font(size, {bold}, language);
@@ -327,6 +327,12 @@ function drawTitle(context, text, x, y, width, size, options = {}) {
     context.strokeStyle = outline;
     context.lineWidth = stroke;
     context.lineJoin = "round";
+    if (shadow) {
+      context.save();
+      context.strokeStyle = "rgba(0, 0, 0, .19)";
+      context.strokeText(text, x + 2, y + 2, width);
+      context.restore();
+    }
     context.strokeText(text, x, y, width);
   }
   context.fillText(text, x, y, width);
@@ -344,7 +350,8 @@ function drawEnergyCost(context, image, value, outline, tint, language) {
     image = chip;
   }
   context.drawImage(image, -16, -16, 64, 64);
-  drawTitle(context, value, 16, 18, 46, 32, {outline, stroke: 5, language, bold: language === "eng"});
+  const labelY = language === "zhs" ? 16.55 : 18;
+  drawTitle(context, value, 16, labelY, 46, 32, {outline, stroke: 5.5, shadow: true, language, bold: language === "eng"});
 }
 
 function formatDescription(state, catalog, language) {
@@ -372,7 +379,7 @@ function drawTypePlaque(context, plaque, label, language) {
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillStyle = "rgba(0, 0, 0, .753)";
-  context.fillText(label, frameWidth / 2, y + 18.5);
+  context.fillText(label, frameWidth / 2, y + (language === "zhs" ? 18 : 18.5));
 }
 
 function drawDescription(context, state, catalog, icons, language) {
@@ -398,24 +405,41 @@ function drawDescription(context, state, catalog, icons, language) {
   context.shadowColor = "rgba(0, 0, 0, .25)";
   context.shadowOffsetX = 2 * cardScale;
   context.shadowOffsetY = 2 * cardScale;
-  drawLines(context, lines, {x, y: y + Math.max(0, (height - totalHeight()) / 2), width, size, lineHeight, language, wrapTightening}, icons);
+  drawLines(context, lines, {x, y: y + Math.max(0, (height - totalHeight()) / 2), width, size, lineHeight, language, wrapTightening,
+    baselineShift: language === "eng" ? .55 : 0}, icons);
   context.restore();
 }
 
 function drawAncientFace(context, portrait, art, assets) {
   const picture = portraitLayer(portrait, art, 299, 421, assets.mask);
-  context.drawImage(picture, -3, -4, 299, 421);
+  const glass = offscreen(picture.width, picture.height);
+  const glassContext = glass.getContext("2d");
+  glassContext.filter = "blur(3px) brightness(1.15)";
+  glassContext.drawImage(picture, 0, 0);
+  glassContext.filter = "none";
+  glassContext.globalCompositeOperation = "destination-in";
+  glassContext.drawImage(assets.glass, glass.width * .01517, glass.height * .01019,
+    glass.width * .98751, glass.height * .98814);
+  const pictureContext = picture.getContext("2d");
+  pictureContext.globalCompositeOperation = "source-atop";
+  pictureContext.drawImage(glass, 0, 0);
   context.save();
-  context.globalAlpha = .15;
-  context.drawImage(assets.glass, 1.5, .3, 295, 416);
+  context.shadowColor = "#0a0606a6";
+  context.shadowBlur = 18;
+  context.shadowOffsetY = 6;
+  context.drawImage(picture, -3, -4, 299, 421);
+  context.restore();
+  context.save();
   context.globalAlpha = .502;
   context.globalCompositeOperation = "lighter";
-  context.drawImage(assets.border, -4, -12, 306, 440);
+  const borderHeight = 306 * assets.border.height / assets.border.width;
+  context.drawImage(assets.border, -4, 208 - borderHeight / 2, 306, borderHeight);
   context.restore();
   context.save();
   context.globalAlpha = .66;
   context.filter = "brightness(0)";
-  context.drawImage(assets.text, 17, 216, 264, 176);
+  // The three text masks retain their own atlas padding inside this scene rectangle.
+  context.drawImage(assets.text, 17, 189, 264, 203);
   context.restore();
 }
 
@@ -446,7 +470,8 @@ function drawCard(context, state, catalog, layers, icons, rarity, language, type
     context.drawImage(frame, 0, 0, frameWidth, frameHeight);
     context.restore();
     // The frame texture clips the bottom of the rectangular portrait to the card type.
-    context.drawImage(portraitLayer(portrait, state.art, 250, 190), 25, 43, 250, 190);
+    const pictureY = state.art.kind === "native" && state.art.value === "pommel_strike" ? 41.1 : 43;
+    context.drawImage(portraitLayer(portrait, state.art, 250, 190), 25, pictureY, 250, 190);
     context.drawImage(frame, 0, 0, frameWidth, frameHeight);
   }
   drawDescription(context, state, catalog, icons, language);
@@ -457,8 +482,9 @@ function drawCard(context, state, catalog, layers, icons, rarity, language, type
     const {flame} = ancient;
     context.drawImage(flame, 152 - flame.width * .3, -1 - flame.height * .3, flame.width * .6, flame.height * .6);
   }
-  drawTitle(context, state.name.trim() || (language === "eng" ? "Untitled" : "未命名卡牌"), 150, 34, 210, 26,
-    {outline: outlineColors[rarity], language, bold: false, tracking: language === "eng" ? 1 : 0});
+  const titleY = language === "zhs" ? 32.4 : 34.65;
+  drawTitle(context, state.name.trim() || (language === "eng" ? "Untitled" : "未命名卡牌"), 150, titleY, 210, 26,
+    {outline: outlineColors[rarity], shadow: true, language, bold: false, tracking: language === "eng" ? 1 : 0});
   if (typeLabel) drawTypePlaque(context, plaque, typeLabel, language);
 
   if (state.costKind !== "none") {
@@ -468,7 +494,9 @@ function drawCard(context, state, catalog, layers, icons, rarity, language, type
   }
   if (state.stars) {
     context.drawImage(starCost, -36, 22, 58, 58);
-    drawTitle(context, state.stars, -7, 51, 30, 22, {outline: "#175561", language, bold: language === "eng"});
+    const starLabelY = language === "zhs" ? 49 : 51.45;
+    drawTitle(context, state.stars, -7, starLabelY, 30, 22,
+      {outline: "#175561", stroke: 4.5, shadow: true, language, bold: language === "eng"});
   }
   context.restore();
 }

@@ -1,8 +1,15 @@
-import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=7";
+import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const catalog = await loadCatalog();
 const artIndex = new Map(catalog.art.map(([id, zh, en]) => [id, {id, zh, en}]));
+const poolLabels = {
+  IroncladCardPool: "战士", SilentCardPool: "猎手", DefectCardPool: "故障机器人",
+  NecrobinderCardPool: "亡灵契约师", RegentCardPool: "储君", FoolCardPool: "愚者",
+  ColorlessCardPool: "无色", TokenCardPool: "衍生", EventCardPool: "事件",
+  CurseCardPool: "诅咒", StatusCardPool: "状态", QuestCardPool: "任务",
+  DeprecatedCardPool: "弃用",
+};
 const defaultArt = () => ({
   kind: "native", value: artIndex.has("pommel_strike") ? "pommel_strike" : "strike_ironclad",
   filter: [100, 100, 100], zoom: 100, offsetX: 0, offsetY: 0, flipX: false, flipY: false,
@@ -24,7 +31,7 @@ let dialogMode = "share";
 
 async function loadCatalog() {
   try {
-    const response = await fetch("assets/catalog.json?v=4");
+    const response = await fetch("assets/catalog.json?v=8");
     if (!response.ok) throw new Error("目录不可用");
     return await response.json();
   } catch {
@@ -189,8 +196,9 @@ function searchArts() {
   results.hidden = !query.length;
   if (!query.length) return;
   let count = 0;
-  for (const [id, zh, en] of catalog.art) {
-    const searchable = (zh + " " + en + " " + id).toLocaleLowerCase();
+  for (const [id, zh, en, pool] of catalog.art) {
+    const poolLabel = poolLabels[pool] || "";
+    const searchable = [zh, en, id, poolLabel, pool.replace(/CardPool$/, "")].join(" ").toLocaleLowerCase();
     if (!query.every((term) => searchable.includes(term))) continue;
     const row = document.createElement("li");
     const pick = document.createElement("button");
@@ -203,12 +211,12 @@ function searchArts() {
     const labels = document.createElement("span");
     const alias = document.createElement("small");
     labels.textContent = zh;
-    alias.textContent = en;
+    alias.textContent = poolLabel ? en + " · " + poolLabel : en;
     labels.append(alias);
     pick.append(thumb, labels);
     row.append(pick);
     results.append(row);
-    if (++count === 32) break;
+    count++;
   }
   if (!count) {
     const empty = document.createElement("li");
