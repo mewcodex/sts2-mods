@@ -43,7 +43,15 @@ const frameMaterial = {
   colorless: [1, 0, 1.2], curse: [.85, .05, .55], quest: [1, 1, 1],
 };
 const baseText = "#fff6e2";
-const bodyFont = '"Kreon Card", "Noto Sans Mono CJK SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
+const englishTypes = {
+  attack: "Attack", skill: "Skill", power: "Power", status: "Status",
+  curse: "Curse", quest: "Quest", event: "Event",
+};
+function cardLanguage(card) {
+  if (card.language === "eng" || card.language === "zhs") return card.language;
+  const text = card.name + card.description;
+  return /[\p{Script=Han}]/u.test(text) || !/\p{Script=Latin}/u.test(text) ? "zhs" : "eng";
+}
 const frameWidth = 300;
 const frameHeight = 422;
 const cardScale = 1.6;
@@ -210,68 +218,107 @@ function tokenize(text) {
   return atoms;
 }
 
-function font(size, style = {}) {
-  return (style.italic ? "italic " : "") + (style.bold ? "700 " : "400 ") + size + "px " + bodyFont;
+function font(size, style = {}, language = "eng") {
+  if (language === "zhs") {
+    // Match the measured NCard glyph advances in Canvas coordinates.
+    if (style.italic) return `italic 400 ${size}px "Card Studio Serif", serif`;
+    if (style.bold) return `700 ${size}px "Card Studio Serif", serif`;
+    return `400 ${size}px "Card Studio Mono", monospace`;
+  }
+  if (style.emphasis && (style.bold || style.italic)) return `600 ${size}px "Card Studio Emphasis", sans-serif`;
+  return `${style.bold ? 700 : 400} ${size}px "Kreon Card", "Card Studio Mono", serif`;
 }
 
-function wrapAtoms(context, atoms, width, size) {
+async function loadCardFonts(state, language, typeLabel) {
+  const text = [state.name, state.description, typeLabel, ...state.tips.flatMap((tip) => [tip.title, tip.body])].join(" ");
+  const loads = [document.fonts.load(font(21, {}, language), text + "AX123")];
+  if (language === "eng") loads.push(document.fonts.load(font(26, {bold: true}), text + "AX123"));
+  for (const format of ["bold", "italic"]) {
+    const tag = format === "bold" ? "b" : "i";
+    if (new RegExp("\\[" + tag + "\\]", "i").test(text)) {
+      loads.push(document.fonts.load(font(21, {[format]: true, emphasis: true}, language), text));
+    }
+  }
+  await Promise.all(loads);
+}
+
+function wrapAtoms(context, atoms, width, size, language) {
   const lines = [];
   let items = [];
   let total = 0;
+  let continued = false;
   const finish = () => {
     while (items.length && /^\s+$/u.test(items.at(-1).text || "")) total -= items.pop().width;
-    lines.push({items, width: total});
+    lines.push({items, width: total, continued});
     items = [];
     total = 0;
   };
   function add(atom) {
-    context.font = font(size, atom);
+    context.font = font(size, {...atom, emphasis: true}, language);
     const space = /^\s+$/u.test(atom.text || "");
     const measure = atom.icon ? size * 1.03 : context.measureText(atom.text).width;
     if (measure > width && atom.text?.length > 1) {
       for (const text of [...atom.text]) add({...atom, text});
       return;
     }
-    if (total + measure > width && items.length) finish();
+    if (total + measure > width && items.length) {
+      // Keep full-width closing punctuation with its preceding glyph.
+      const carry = language === "zhs" && items.length > 1 &&
+        /^[、。，；：？！）》】」』”’]/u.test(atom.text || "") ? items.pop() : null;
+      if (carry) total -= carry.width;
+      finish();
+      continued = true;
+      if (carry) {
+        items.push(carry);
+        total = carry.width;
+      }
+    }
     if (space && items.length === 0) return;
     items.push({...atom, width: measure});
     total += measure;
   }
   for (const atom of atoms) {
-    if (atom.newline) finish();
-    else add(atom);
+    if (atom.newline) {
+      finish();
+      continued = false;
+    } else add(atom);
   }
   if (items.length || !lines.length || atoms.at(-1)?.newline) finish();
   return lines;
 }
 
 function drawLines(context, lines, style, icons) {
-  const {x, y, width, size, lineHeight, align = "center"} = style;
+  const {x, y, width, size, lineHeight, language, wrapTightening = 0, align = "center"} = style;
   context.textAlign = "left";
   context.textBaseline = "middle";
-  for (let row = 0; row < lines.length; row++) {
-    const line = lines[row];
+  let top = y;
+  for (const line of lines) {
     let start = x + (align === "center" ? (width - line.width) / 2 : 0);
-    const center = y + (row + .5) * lineHeight;
+    if (line.continued) top -= wrapTightening;
+    const center = top + lineHeight / 2;
+    top += lineHeight;
     for (const atom of line.items) {
       if (atom.icon) {
         const image = atom.icon === "star" ? icons.star : icons[atom.pool] || icons.energy;
         context.drawImage(image, start + 1, center - size * .47, size * .94, size * .94);
       } else {
-        context.font = font(size, atom);
+        context.font = font(size, {...atom, emphasis: true}, language);
         context.fillStyle = colors[atom.color] || baseText;
-        context.fillText(atom.text, start, center + 1);
+        context.fillText(atom.text, start, center - (language === "zhs" ? 1.5 : 0));
       }
       start += atom.width;
     }
   }
 }
 
-function drawTitle(context, text, x, y, width, size, outline = null, align = "center", stroke = 4) {
-  context.font = font(size, {bold: true});
+function drawTitle(context, text, x, y, width, size, options = {}) {
+  const {outline, align = "center", stroke = 4, language = "eng", bold = true, tracking = 0} = options;
+  context.save();
+  context.letterSpacing = tracking + "px";
+  context.font = font(size, {bold}, language);
   while (context.measureText(text).width > width && size > 15) {
     size--;
-    context.font = font(size, {bold: true});
+    context.font = font(size, {bold}, language);
   }
   context.fillStyle = baseText;
   context.textAlign = align;
@@ -283,9 +330,10 @@ function drawTitle(context, text, x, y, width, size, outline = null, align = "ce
     context.strokeText(text, x, y, width);
   }
   context.fillText(text, x, y, width);
+  context.restore();
 }
 
-function drawEnergyCost(context, image, value, outline, tint) {
+function drawEnergyCost(context, image, value, outline, tint, language) {
   if (tint) {
     const chip = offscreen(image.width, image.height);
     const ink = chip.getContext("2d");
@@ -296,16 +344,21 @@ function drawEnergyCost(context, image, value, outline, tint) {
     image = chip;
   }
   context.drawImage(image, -16, -16, 64, 64);
-  drawTitle(context, value, 16, 18, 46, 32, outline, "center", 5);
+  drawTitle(context, value, 16, 18, 46, 32, {outline, stroke: 5, language, bold: language === "eng"});
 }
 
-function formatDescription(state, keywords) {
-  const lines = keywordOrder.map((id) => state.keywords.includes(id) ? "[gold]" + keywords[id][0] + "[/gold]。" : "");
+function formatDescription(state, catalog, language) {
+  const period = language === "eng" ? "." : "。";
+  const lines = keywordOrder.map((id) => {
+    if (!state.keywords.includes(id)) return "";
+    const text = language === "eng" ? catalog.keywordNamesEn[id] : catalog.keywords[id][0];
+    return "[gold]" + text + "[/gold]" + period;
+  });
   return [...lines.slice(0, 5).reverse(), state.description, ...lines.slice(5)].filter(Boolean).join("\n");
 }
 
-function drawTypePlaque(context, plaque, label) {
-  context.font = font(16, {bold: true});
+function drawTypePlaque(context, plaque, label, language) {
+  context.font = font(16, {bold: language === "eng"}, language);
   const width = Math.max(61, context.measureText(label).width + 17);
   const x = (frameWidth - width) / 2;
   const y = 212;
@@ -322,17 +375,21 @@ function drawTypePlaque(context, plaque, label) {
   context.fillText(label, frameWidth / 2, y + 18.5);
 }
 
-function drawDescription(context, state, keywords, icons) {
+function drawDescription(context, state, catalog, icons, language) {
   // DescriptionLabel in card.tscn has a 243 × 136 rectangle and autofits from 21 to 12.
   const [x, y, width, height] = [28, 248, 243, 136];
-  const atoms = tokenize(formatDescription(state, keywords));
+  const atoms = tokenize(formatDescription(state, catalog, language));
   let size = 21;
-  let lineHeight = size * 1.2 - 3;
-  let lines = wrapAtoms(context, atoms, width, size);
-  while (lines.length * lineHeight > height && size > 12) {
+
+  const lineRatio = language === "zhs" ? 32 / 21 : 27 / 21;
+  const wrapTightening = 3;
+  let lineHeight = Math.round(size * lineRatio);
+  let lines = wrapAtoms(context, atoms, width, size, language);
+  const totalHeight = () => lines.reduce((sum, line) => sum + lineHeight - (line.continued ? wrapTightening : 0), 0);
+  while (totalHeight() > height && size > 12) {
     size--;
-    lineHeight = size * 1.2 - 3;
-    lines = wrapAtoms(context, atoms, width, size);
+    lineHeight = Math.round(size * lineRatio);
+    lines = wrapAtoms(context, atoms, width, size, language);
   }
   context.save();
   context.beginPath();
@@ -341,7 +398,7 @@ function drawDescription(context, state, keywords, icons) {
   context.shadowColor = "rgba(0, 0, 0, .25)";
   context.shadowOffsetX = 2 * cardScale;
   context.shadowOffsetY = 2 * cardScale;
-  drawLines(context, lines, {x, y: y + Math.max(0, (height - lines.length * lineHeight) / 2), width, size, lineHeight}, icons);
+  drawLines(context, lines, {x, y: y + Math.max(0, (height - totalHeight()) / 2), width, size, lineHeight, language, wrapTightening}, icons);
   context.restore();
 }
 
@@ -358,11 +415,11 @@ function drawAncientFace(context, portrait, art, assets) {
   context.save();
   context.globalAlpha = .66;
   context.filter = "brightness(0)";
-  context.drawImage(assets.text, 17, 189, 264, 203);
+  context.drawImage(assets.text, 17, 216, 264, 176);
   context.restore();
 }
 
-function drawCard(context, state, keywords, layers, icons, rarity, tint) {
+function drawCard(context, state, catalog, layers, icons, rarity, language, typeLabel) {
   const {portrait, frame, border, banner, plaque, cost, starCost, ancient} = layers;
   // CardContainer coordinates translated from the frame center to its top-left.
   context.save();
@@ -380,46 +437,37 @@ function drawCard(context, state, keywords, layers, icons, rarity, tint) {
     context.drawImage(portraitLayer(portrait, state.art, 250, 190), 25, 43, 250, 190);
     context.drawImage(frame, 0, 0, frameWidth, frameHeight);
   }
-  drawDescription(context, state, keywords, icons);
+  drawDescription(context, state, catalog, icons, language);
   if (!ancient) context.drawImage(border, 12.5, 47, 275, 210);
 
-  context.save();
-  context.beginPath();
-  context.rect(-13, 4, 327, 83);
-  context.clip();
-  drawCover(context, banner, -13, 4, 327, 83);
-  context.restore();
+  context.drawImage(banner, -13, 4, 327, 83);
   if (ancient) {
     const {flame} = ancient;
     context.drawImage(flame, 152 - flame.width * .3, -1 - flame.height * .3, flame.width * .6, flame.height * .6);
   }
-  drawTitle(context, state.name.trim() || "未命名卡牌", 150, 34, 210, 26, outlineColors[rarity]);
-  if (state.type !== "none") drawTypePlaque(context, plaque, types[state.type]);
+  drawTitle(context, state.name.trim() || (language === "eng" ? "Untitled" : "未命名卡牌"), 150, 34, 210, 26,
+    {outline: outlineColors[rarity], language, bold: false, tracking: language === "eng" ? 1 : 0});
+  if (typeLabel) drawTypePlaque(context, plaque, typeLabel, language);
 
   if (state.costKind !== "none") {
     const value = state.costKind === "x" ? "X" : String(state.cost);
     drawEnergyCost(context, cost, value, energyOutline[state.palette] || energyOutline.colorless,
-      state.palette === "custom" ? tint : null);
+      state.palette === "custom" ? state.color : null, language);
   }
   if (state.stars) {
     context.drawImage(starCost, -36, 22, 58, 58);
-    drawTitle(context, state.stars, -7, 51, 30, 22, "#175561");
+    drawTitle(context, state.stars, -7, 51, 30, 22, {outline: "#175561", language, bold: language === "eng"});
   }
   context.restore();
 }
 
-function addTooltipLayout(context, tips) {
+function addTooltipLayout(context, tips, language) {
   const width = 310;
   return tips.map((tip) => {
-    const lines = wrapAtoms(context, tokenize(tip.body), width - 36, 20);
+    const lines = wrapAtoms(context, tokenize(tip.body), width - 36, 20, language);
     return {...tip, lines, width, height: 65 + lines.length * 25};
   });
 }
-
-const cardFonts = Promise.all([
-  document.fonts.load('400 21px "Kreon Card"'),
-  document.fonts.load('700 32px "Kreon Card"'),
-]);
 
 async function loadAncientFace(shape) {
   const [mask, glass, border, text, flame] = await Promise.all([
@@ -430,7 +478,9 @@ async function loadAncientFace(shape) {
   return {mask, glass, border, text, flame};
 }
 
-export async function renderCard(canvas, state, keywords, options = {}) {
+export async function renderCard(canvas, state, catalog, options = {}) {
+  const language = cardLanguage(state);
+  const typeLabel = state.type === "none" ? "" : language === "eng" ? englishTypes[state.type] : types[state.type];
   const shape = ["attack", "power", "quest"].includes(state.type) ? state.type : "skill";
   const portraitShape = shape === "quest" ? "skill" : shape;
   const rarity = Object.hasOwn(outlineColors, state.rarity) ? state.rarity : "common";
@@ -448,7 +498,7 @@ export async function renderCard(canvas, state, keywords, options = {}) {
     loadPortrait(state.art).catch(() => loadImage(fallbackArt)),
     isAncient ? loadAncientFace(portraitShape) : null,
     Promise.all(energyPools.map((key) => loadImage(imageAsset("energy-" + key)))),
-    cardFonts,
+    loadCardFonts(state, language, typeLabel),
   ]);
   if (options.isCurrent && !options.isCurrent()) return;
   const icons = Object.fromEntries(energyPools.map((key, i) => [key, energy[i]]));
@@ -456,7 +506,7 @@ export async function renderCard(canvas, state, keywords, options = {}) {
   icons.star = star;
   const context = canvas.getContext("2d");
   const rawTips = options.showTips ? state.tips.filter((tip) => tip.title.trim() || tip.body.trim()) : [];
-  const tips = addTooltipLayout(context, rawTips);
+  const tips = addTooltipLayout(context, rawTips, language);
   const tipsHeight = tips.reduce((height, tip) => height + tip.height + 10, -10);
   const margin = 43;
   const leftMargin = state.stars ? 70 : margin;
@@ -471,19 +521,19 @@ export async function renderCard(canvas, state, keywords, options = {}) {
   context.fillRect(0, 0, width, height);
   context.save();
   context.translate(leftMargin, (height - cardHeight) / 2);
-  drawCard(context, state, keywords, {
+  drawCard(context, state, catalog, {
     portrait,
     frame: frame && frameTint(frame, state.palette, state.color),
     border, banner, plaque, cost, starCost, ancient,
-  }, icons, rarity, state.color);
+  }, icons, rarity, language, typeLabel);
   context.restore();
 
   let y = (height - tipsHeight) / 2;
   for (const tip of tips) {
     const x = leftMargin + cardWidth + 32;
     context.drawImage(tipTexture, x, y, tip.width, tip.height);
-    drawTitle(context, tip.title.trim(), x + 18, y + 30, tip.width - 36, 24, "#462e23", "left");
-    drawLines(context, tip.lines, {x: x + 18, y: y + 51, width: tip.width - 36, size: 20, lineHeight: 25, align: "left"}, icons);
+    drawTitle(context, tip.title.trim(), x + 18, y + 30, tip.width - 36, 24, {outline: "#462e23", align: "left", language, bold: language === "eng"});
+    drawLines(context, tip.lines, {x: x + 18, y: y + 51, width: tip.width - 36, size: 20, lineHeight: 25, language, align: "left"}, icons);
     y += tip.height + 10;
   }
 }

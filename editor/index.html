@@ -6,8 +6,8 @@
   <meta name="description" content="可视化编辑、分享和导出《杀戮尖塔 2》二创卡牌。">
   <title>卡牌编辑器 · Alriph</title>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="editor.css?v=3">
-  <script type="module" src="editor.js?v=3"></script>
+  <link rel="stylesheet" href="editor.css?v=4">
+  <script type="module" src="editor.js?v=4"></script>
 </head>
 <body>
   <header class="top">
@@ -31,7 +31,10 @@
       <div class="settings">
         <section class="panel" aria-labelledby="card-properties">
           <h2 id="card-properties">卡牌属性</h2>
-          <label>卡名<input id="name" type="text" maxlength="60"></label>
+          <div class="two name-fields">
+            <label>卡名<input id="name" type="text" maxlength="60"></label>
+            <label>卡面语言<select id="language"><option value="auto">自动识别</option><option value="zhs">简体中文</option><option value="eng">English</option></select></label>
+          </div>
           <div class="two">
             <label>配色<select id="palette"></select></label>
             <label>卡牌类型<select id="type"></select></label>

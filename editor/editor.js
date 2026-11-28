@@ -1,4 +1,4 @@
-import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=3";
+import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const catalog = await loadCatalog();
@@ -8,7 +8,7 @@ const defaultArt = () => ({
   filter: [100, 100, 100], zoom: 100, offsetX: 0, offsetY: 0, flipX: false, flipY: false,
 });
 const initial = {
-  name: "剑柄打击", palette: "ironclad", color: "#9c62b1",
+  name: "剑柄打击", language: "auto", palette: "ironclad", color: "#9c62b1",
   type: "attack", rarity: "common", costKind: "fixed", cost: 1, stars: "",
   keywords: [], description: "造成9点伤害。\n抽1张牌。", tips: [], art: defaultArt(),
 };
@@ -24,7 +24,7 @@ let dialogMode = "share";
 
 async function loadCatalog() {
   try {
-    const response = await fetch("assets/catalog.json");
+    const response = await fetch("assets/catalog.json?v=4");
     if (!response.ok) throw new Error("目录不可用");
     return await response.json();
   } catch {
@@ -79,6 +79,7 @@ function validateState(input) {
   artwork.flipY = art.flipY === true;
   return {
     name: string(input.name, 60),
+    language: ["zhs", "eng"].includes(input.language) ? input.language : "auto",
     palette: choice(input.palette, palettes, initial.palette),
     color: /^#[a-f\d]{6}$/i.test(input.color) ? input.color.toLowerCase() : initial.color,
     type: choice(input.type, types, initial.type),
@@ -108,7 +109,7 @@ function schedulePreview() {
     renderQueued = false;
     const frame = revision;
     try {
-      await renderCard($("preview"), structuredClone(state), catalog.keywords, {
+      await renderCard($("preview"), structuredClone(state), catalog, {
         showTips: $("show-tips").checked || hover || document.activeElement === $("preview"),
         isCurrent: () => frame === revision,
       });
@@ -172,7 +173,7 @@ function renderTipEditors() {
 }
 
 function syncForm() {
-  for (const id of ["name", "palette", "type", "rarity", "cost", "stars", "description"]) $(id).value = state[id];
+  for (const id of ["name", "language", "palette", "type", "rarity", "cost", "stars", "description"]) $(id).value = state[id];
   $("cost-kind").value = state.costKind;
   $("cost-field").hidden = state.costKind !== "fixed";
   updatePaletteControls();
@@ -321,7 +322,7 @@ for (const id of keywordOrder) {
   wrapper.append(input, label);
   $("keywords").append(wrapper);
 }
-for (const id of ["name", "type", "rarity", "description"]) {
+for (const id of ["name", "language", "type", "rarity", "description"]) {
   $(id).addEventListener("input", () => { state[id] = $(id).value; schedulePreview(); });
 }
 $("palette").addEventListener("input", () => {
@@ -478,7 +479,7 @@ $("export").addEventListener("click", async () => {
   try {
     const snapshot = structuredClone(state);
     const canvas = document.createElement("canvas");
-    await renderCard(canvas, snapshot, catalog.keywords, {showTips: true, scale: 2});
+    await renderCard(canvas, snapshot, catalog, {showTips: true, scale: 2});
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) throw new Error("无法导出图片。");
     const objectUrl = URL.createObjectURL(blob);
