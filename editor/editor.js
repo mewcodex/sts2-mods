@@ -1,4 +1,4 @@
-import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=8";
+import {artPath, handHighlights, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=9";
 
 const $ = (id) => document.getElementById(id);
 const catalog = await loadCatalog();
@@ -16,7 +16,7 @@ const defaultArt = () => ({
 });
 const initial = {
   name: "剑柄打击", language: "auto", palette: "ironclad", color: "#9c62b1",
-  type: "attack", rarity: "common", costKind: "fixed", cost: 1, stars: "",
+  type: "attack", rarity: "common", highlight: "none", costKind: "fixed", cost: 1, stars: "",
   keywords: [], description: "造成9点伤害。\n抽1张牌。", tips: [], art: defaultArt(),
 };
 const maxTips = 8;
@@ -91,6 +91,7 @@ function validateState(input) {
     color: /^#[a-f\d]{6}$/i.test(input.color) ? input.color.toLowerCase() : initial.color,
     type: choice(input.type, types, initial.type),
     rarity: choice(input.rarity, rarities, initial.rarity),
+    highlight: choice(input.highlight, handHighlights, initial.highlight),
     costKind: ["fixed", "x", "none"].includes(input.costKind) ? input.costKind : "fixed",
     cost: bounded(input.cost, 0, 99, initial.cost),
     stars: stars(string(input.stars, 2)),
@@ -180,7 +181,7 @@ function renderTipEditors() {
 }
 
 function syncForm() {
-  for (const id of ["name", "language", "palette", "type", "rarity", "cost", "stars", "description"]) $(id).value = state[id];
+  for (const id of ["name", "language", "palette", "type", "rarity", "highlight", "cost", "stars", "description"]) $(id).value = state[id];
   $("cost-kind").value = state.costKind;
   $("cost-field").hidden = state.costKind !== "fixed";
   updatePaletteControls();
@@ -313,6 +314,7 @@ function openCode(mode) {
 }
 
 options("palette", palettes);
+options("highlight", Object.fromEntries(Object.entries(handHighlights).map(([id, preset]) => [id, preset.label])));
 options("type", types);
 options("rarity", rarities);
 for (const id of keywordOrder) {
@@ -330,7 +332,7 @@ for (const id of keywordOrder) {
   wrapper.append(input, label);
   $("keywords").append(wrapper);
 }
-for (const id of ["name", "language", "type", "rarity", "description"]) {
+for (const id of ["name", "language", "type", "rarity", "highlight", "description"]) {
   $(id).addEventListener("input", () => { state[id] = $(id).value; schedulePreview(); });
 }
 $("palette").addEventListener("input", () => {
