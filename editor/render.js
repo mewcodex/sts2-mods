@@ -1,13 +1,14 @@
 export const palettes = {
-  ironclad: ["战士 · 红", "#bc5854"],
-  silent: ["猎手 · 绿", "#699c60"],
-  defect: ["故障机器人 · 蓝", "#5e8fb7"],
-  necrobinder: ["亡灵契约师 · 粉", "#ba6995"],
-  regent: ["储君 · 橙", "#bc7a44"],
-  fool: ["愚者 · 黄", "#bea04b"],
-  colorless: ["无色", null],
-  curse: ["诅咒 · 深紫", "#76528f"],
-  custom: ["自定义 RGB", null],
+  ironclad: "战士 · 红",
+  silent: "猎手 · 绿",
+  defect: "故障机器人 · 蓝",
+  necrobinder: "亡灵契约师 · 粉",
+  regent: "储君 · 橙",
+  fool: "愚者 · 黄",
+  colorless: "无色",
+  curse: "诅咒 · 深灰",
+  quest: "任务 · 石纹",
+  custom: "自定义 RGB",
 };
 
 export const types = {
@@ -24,21 +25,35 @@ export const rarities = {
 export const keywordOrder = ["Ethereal", "Sly", "Retain", "Innate", "Unplayable", "Exhaust", "Eternal"];
 
 const colors = {
-  gold: "#f4cd6d", blue: "#8ecaef", red: "#ff8785", purple: "#d9b0fc",
+  gold: "#efc851", blue: "#8ecaef", red: "#ff8785", purple: "#d9b0fc",
   green: "#a3e695", aqua: "#7de6e5", afterlife: "#d2abea", b: null, i: null,
 };
 const outlineColors = {
-  common: "#3f3b36", uncommon: "#13475c", rare: "#67410b", ancient: "#235e34",
-  event: "#235e34", curse: "#40156b", status: "#42452a", quest: "#723a1a",
+  common: "#4d4b40", uncommon: "#005c75", rare: "#6b4b00", ancient: "#4d4b40",
+  event: "#1b6131", curse: "#550b9e", status: "#4f522f", quest: "#7e3e15",
 };
-const baseText = "#fff4df";
-const bodyFont = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", system-ui, sans-serif';
-const cardWidth = 480;
-const cardHeight = 678;
+const energyOutline = {
+  ironclad: "#802020", silent: "#1a6625", defect: "#1d5673", necrobinder: "#803367",
+  regent: "#803d0e", fool: "#5a4411", quest: "#431e14", colorless: "#5c5440",
+};
+// Frame material uniforms from the game's v0.114 card-frame resources.
+const frameMaterial = {
+  ironclad: [.025, .85, 1], silent: [.32, .45, 1.2], defect: [.55, .9, 1],
+  necrobinder: [.965, .55, 1.2], regent: [.12, 1.5, 1.2], fool: [.16, .4, 1.3],
+  colorless: [1, 0, 1.2], curse: [.85, .05, .55], quest: [1, 1, 1],
+};
+const baseText = "#fff6e2";
+const bodyFont = '"Kreon Card", "Noto Sans Mono CJK SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif';
+const frameWidth = 300;
+const frameHeight = 422;
+const cardScale = 1.6;
+const cardWidth = frameWidth * cardScale;
+const cardHeight = Math.round(frameHeight * cardScale);
+const energyPools = ["ironclad", "silent", "defect", "necrobinder", "regent", "fool", "colorless"];
 const loadedImages = new Map();
 const tintedFrames = new Map();
 const fallbackArt = "assets/placeholder.webp";
-const imageAsset = (name) => "assets/" + name + ".webp";
+const imageAsset = (name) => "assets/" + name + ".webp?v=3";
 let uploadCache;
 
 export function artPath(id) {
@@ -82,21 +97,42 @@ function offscreen(width, height) {
   return canvas;
 }
 
-function coloredFrame(image, tint) {
-  if (!tint) return image;
-  const key = image.src + tint;
+function frameTint(image, palette, color) {
+  const key = image.src + palette + (palette === "custom" ? color : "");
   if (tintedFrames.has(key)) return tintedFrames.get(key);
   const canvas = offscreen(image.width, image.height);
   const context = canvas.getContext("2d", {willReadFrequently: true});
   context.drawImage(image, 0, 0);
   const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  const rgb = tint.slice(1).match(/../g).map((part) => Number.parseInt(part, 16));
-  for (let i = 0; i < pixels.data.length; i += 4) {
-    const brightness = pixels.data[i] / 255;
-    for (let channel = 0; channel < 3; channel++) {
-      pixels.data[i + channel] = brightness < .5
-        ? brightness * (rgb[channel] * 1.15 + 15)
-        : (rgb[channel] * .575 + 7.5) * (2 - 2 * brightness) + 255 * (2 * brightness - 1);
+  const {data} = pixels;
+  if (palette === "custom") {
+    const rgb = color.slice(1).match(/../g).map((part) => Number.parseInt(part, 16));
+    for (let i = 0; i < data.length; i += 4) {
+      const luminance = (data[i] * .2989 + data[i + 1] * .587 + data[i + 2] * .114) / 255;
+      for (let channel = 0; channel < 3; channel++) {
+        data[i + channel] = luminance < .5
+          ? luminance * (rgb[channel] * 1.15 + 15)
+          : (rgb[channel] * .575 + 7.5) * (2 - 2 * luminance) + 255 * (2 * luminance - 1);
+      }
+    }
+  } else {
+    // The original hue shader rotates and scales chroma in YIQ space.
+    const [hue, saturation, brightness] = frameMaterial[palette];
+    const angle = (1 - hue) * 2 * Math.PI;
+    const cos = Math.cos(angle) * saturation * brightness;
+    const sin = Math.sin(angle) * saturation * brightness;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const y = (.2989 * r + .587 * g + .114 * b) * brightness;
+      const inPhase = .5959 * r - .2774 * g - .3216 * b;
+      const quadrature = .2115 * r - .5229 * g + .3114 * b;
+      const shiftedI = inPhase * cos - quadrature * sin;
+      const shiftedQ = inPhase * sin + quadrature * cos;
+      data[i] = y + .956 * shiftedI + .621 * shiftedQ;
+      data[i + 1] = y - .272 * shiftedI - .647 * shiftedQ;
+      data[i + 2] = y - 1.106 * shiftedI + 1.704 * shiftedQ;
     }
   }
   context.putImageData(pixels, 0, 0);
@@ -105,21 +141,28 @@ function coloredFrame(image, tint) {
   return canvas;
 }
 
-function portraitLayer(image, art) {
-  const canvas = offscreen(814, 620);
+function portraitLayer(image, art, width, height, mask) {
+  const canvas = offscreen(Math.round(width * 3.2), Math.round(height * 3.2));
   const context = canvas.getContext("2d", {willReadFrequently: true});
+  context.save();
   context.translate(canvas.width / 2, canvas.height / 2);
   context.scale(art.flipX ? -1 : 1, art.flipY ? -1 : 1);
   drawCover(context, image, -canvas.width / 2, -canvas.height / 2, canvas.width, canvas.height,
     art.zoom / 100, art.offsetX / 100, art.offsetY / 100);
-  if (art.filter.every((value) => value === 100)) return canvas;
-  const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
-  for (let i = 0; i < pixels.data.length; i += 4) {
-    pixels.data[i] *= art.filter[0] / 100;
-    pixels.data[i + 1] *= art.filter[1] / 100;
-    pixels.data[i + 2] *= art.filter[2] / 100;
+  context.restore();
+  if (art.filter.some((value) => value !== 100)) {
+    const pixels = context.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      pixels.data[i] *= art.filter[0] / 100;
+      pixels.data[i + 1] *= art.filter[1] / 100;
+      pixels.data[i + 2] *= art.filter[2] / 100;
+    }
+    context.putImageData(pixels, 0, 0);
   }
-  context.putImageData(pixels, 0, 0);
+  if (mask) {
+    context.globalCompositeOperation = "destination-in";
+    context.drawImage(mask, 0, 0, canvas.width, canvas.height);
+  }
   return canvas;
 }
 
@@ -224,7 +267,7 @@ function drawLines(context, lines, style, icons) {
   }
 }
 
-function drawTitle(context, text, x, y, width, size, outline = null, align = "center") {
+function drawTitle(context, text, x, y, width, size, outline = null, align = "center", stroke = 4) {
   context.font = font(size, {bold: true});
   while (context.measureText(text).width > width && size > 15) {
     size--;
@@ -235,14 +278,14 @@ function drawTitle(context, text, x, y, width, size, outline = null, align = "ce
   context.textBaseline = "middle";
   if (outline) {
     context.strokeStyle = outline;
-    context.lineWidth = 4;
+    context.lineWidth = stroke;
     context.lineJoin = "round";
     context.strokeText(text, x, y, width);
   }
   context.fillText(text, x, y, width);
 }
 
-function drawCost(context, image, value, x, y, size, tint = null) {
+function drawEnergyCost(context, image, value, outline, tint) {
   if (tint) {
     const chip = offscreen(image.width, image.height);
     const ink = chip.getContext("2d");
@@ -252,88 +295,116 @@ function drawCost(context, image, value, x, y, size, tint = null) {
     ink.fillRect(0, 0, chip.width, chip.height);
     image = chip;
   }
-  context.drawImage(image, x, y, size, size);
-  drawTitle(context, value, x + size / 2, y + size / 2 + 1, size * .68, size * .53, "#301b1c");
+  context.drawImage(image, -16, -16, 64, 64);
+  drawTitle(context, value, 16, 18, 46, 32, outline, "center", 5);
 }
 
 function formatDescription(state, keywords) {
   const lines = keywordOrder.map((id) => state.keywords.includes(id) ? "[gold]" + keywords[id][0] + "[/gold]。" : "");
-  return [...lines.slice(0, 5), state.description, ...lines.slice(5)].filter(Boolean).join("\n");
+  return [...lines.slice(0, 5).reverse(), state.description, ...lines.slice(5)].filter(Boolean).join("\n");
 }
 
-function drawCard(context, state, keywords, layers, icons, shape, rarity, tint) {
-  const {pixels, frame, border, banner, plaque, cost, starCost} = layers;
-  context.save();
-  context.shadowColor = "#0a0606a6";
-  context.shadowBlur = 22;
-  context.shadowOffsetY = 9;
-  context.drawImage(frame, 0, 0, cardWidth, cardHeight);
-  context.restore();
+function drawTypePlaque(context, plaque, label) {
+  context.font = font(16, {bold: true});
+  const width = Math.max(61, context.measureText(label).width + 17);
+  const x = (frameWidth - width) / 2;
+  const y = 212;
+  // Native NinePatchRect keeps its end caps at 13 and 12 units.
+  const left = 13;
+  const right = 12;
+  const middle = plaque.width - left - right;
+  context.drawImage(plaque, 0, 0, left, 37, x, y, left, 37);
+  context.drawImage(plaque, left, 0, middle, 37, x + left, y, width - left - right, 37);
+  context.drawImage(plaque, left + middle, 0, right, 37, x + width - right, y, right, 37);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillStyle = "rgba(0, 0, 0, .753)";
+  context.fillText(label, frameWidth / 2, y + 18.5);
+}
 
+function drawDescription(context, state, keywords, icons) {
+  // DescriptionLabel in card.tscn has a 243 × 136 rectangle and autofits from 21 to 12.
+  const [x, y, width, height] = [28, 248, 243, 136];
+  const atoms = tokenize(formatDescription(state, keywords));
+  let size = 21;
+  let lineHeight = size * 1.2 - 3;
+  let lines = wrapAtoms(context, atoms, width, size);
+  while (lines.length * lineHeight > height && size > 12) {
+    size--;
+    lineHeight = size * 1.2 - 3;
+    lines = wrapAtoms(context, atoms, width, size);
+  }
   context.save();
-  const x = 37;
-  const y = 69;
-  const w = 406;
-  const h = 308;
   context.beginPath();
-  context.moveTo(x, y);
-  context.lineTo(x + w, y);
-  context.lineTo(x + w, y + h * .74);
-  if (shape === "attack") {
-    context.lineTo(x + w / 2, y + h);
-    context.lineTo(x, y + h * .74);
-  } else if (shape === "power") {
-    context.quadraticCurveTo(x + w, y + h, x + w / 2, y + h);
-    context.quadraticCurveTo(x, y + h, x, y + h * .74);
-  } else {
-    context.lineTo(x + w * .92, y + h);
-    context.lineTo(x + w * .08, y + h);
-    context.lineTo(x, y + h * .74);
-  }
-  context.closePath();
+  context.rect(x, y, width, height);
   context.clip();
-  context.drawImage(pixels, x, y, w, h);
+  context.shadowColor = "rgba(0, 0, 0, .25)";
+  context.shadowOffsetX = 2 * cardScale;
+  context.shadowOffsetY = 2 * cardScale;
+  drawLines(context, lines, {x, y: y + Math.max(0, (height - lines.length * lineHeight) / 2), width, size, lineHeight}, icons);
   context.restore();
-  context.drawImage(frame, 0, 0, cardWidth, cardHeight);
-  context.drawImage(border, 20, 75, 440, 336);
-  context.drawImage(banner, -19, 15, 518, 132);
-  drawTitle(context, state.name.trim() || "未命名卡牌", cardWidth / 2, 48, 350, 38, outlineColors[rarity]);
+}
 
-  if (state.type !== "none") {
-    context.drawImage(plaque, 187, 343, 106, 58);
-    context.font = font(23, {bold: true});
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillStyle = "#241b19";
-    context.fillText(types[state.type], 240, 369, 82);
+function drawAncientFace(context, portrait, art, assets) {
+  const picture = portraitLayer(portrait, art, 299, 421, assets.mask);
+  context.drawImage(picture, -3, -4, 299, 421);
+  context.save();
+  context.globalAlpha = .15;
+  context.drawImage(assets.glass, 1.5, .3, 295, 416);
+  context.globalAlpha = .502;
+  context.globalCompositeOperation = "lighter";
+  context.drawImage(assets.border, -4, -12, 306, 440);
+  context.restore();
+  context.save();
+  context.globalAlpha = .66;
+  context.filter = "brightness(0)";
+  context.drawImage(assets.text, 17, 189, 264, 203);
+  context.restore();
+}
+
+function drawCard(context, state, keywords, layers, icons, rarity, tint) {
+  const {portrait, frame, border, banner, plaque, cost, starCost, ancient} = layers;
+  // CardContainer coordinates translated from the frame center to its top-left.
+  context.save();
+  context.scale(cardScale, cardScale);
+  if (ancient) {
+    drawAncientFace(context, portrait, state.art, ancient);
+  } else {
+    context.save();
+    context.shadowColor = "#0a0606a6";
+    context.shadowBlur = 18;
+    context.shadowOffsetY = 6;
+    context.drawImage(frame, 0, 0, frameWidth, frameHeight);
+    context.restore();
+    // The frame texture clips the bottom of the rectangular portrait to the card type.
+    context.drawImage(portraitLayer(portrait, state.art, 250, 190), 25, 43, 250, 190);
+    context.drawImage(frame, 0, 0, frameWidth, frameHeight);
   }
+  drawDescription(context, state, keywords, icons);
+  if (!ancient) context.drawImage(border, 12.5, 47, 275, 210);
+
+  context.save();
+  context.beginPath();
+  context.rect(-13, 4, 327, 83);
+  context.clip();
+  drawCover(context, banner, -13, 4, 327, 83);
+  context.restore();
+  if (ancient) {
+    const {flame} = ancient;
+    context.drawImage(flame, 152 - flame.width * .3, -1 - flame.height * .3, flame.width * .6, flame.height * .6);
+  }
+  drawTitle(context, state.name.trim() || "未命名卡牌", 150, 34, 210, 26, outlineColors[rarity]);
+  if (state.type !== "none") drawTypePlaque(context, plaque, types[state.type]);
+
   if (state.costKind !== "none") {
-    drawCost(context, cost, state.costKind === "x" ? "X" : String(state.cost), -20, -12, 92,
-      ["custom", "curse"].includes(state.palette) ? tint : null);
+    const value = state.costKind === "x" ? "X" : String(state.cost);
+    drawEnergyCost(context, cost, value, energyOutline[state.palette] || energyOutline.colorless,
+      state.palette === "custom" ? tint : null);
   }
   if (state.stars) {
-    // v0.114 card scene: a 58-unit star at (-36, 22) relative to the 300-unit frame.
-    const scale = cardWidth / 300;
-    const x = -36 * scale;
-    const y = 22 * scale;
-    const size = 58 * scale;
-    context.drawImage(starCost, x, y, size, size);
-    drawTitle(context, state.stars, x + size / 2, y + size / 2, 30 * scale, 22 * scale, "#175561");
+    context.drawImage(starCost, -36, 22, 58, 58);
+    drawTitle(context, state.stars, -7, 51, 30, 22, "#175561");
   }
-  let size = 30;
-  const atoms = tokenize(formatDescription(state, keywords));
-  let lines = wrapAtoms(context, atoms, 393, size);
-  while (lines.length * size * 1.21 > 226 && size > 9) {
-    size--;
-    lines = wrapAtoms(context, atoms, 393, size);
-  }
-  context.save();
-  context.beginPath();
-  context.rect(34, 406, 412, 226);
-  context.clip();
-  context.shadowColor = "#1b111192";
-  context.shadowOffsetY = 2;
-  drawLines(context, lines, {x: 43.5, y: 406 + Math.max(0, (226 - lines.length * size * 1.21) / 2), width: 393, size, lineHeight: size * 1.21}, icons);
   context.restore();
 }
 
@@ -345,24 +416,42 @@ function addTooltipLayout(context, tips) {
   });
 }
 
+const cardFonts = Promise.all([
+  document.fonts.load('400 21px "Kreon Card"'),
+  document.fonts.load('700 32px "Kreon Card"'),
+]);
+
+async function loadAncientFace(shape) {
+  const [mask, glass, border, text, flame] = await Promise.all([
+    loadImage(imageAsset("ancient-mask")), loadImage(imageAsset("ancient-glass")),
+    loadImage(imageAsset("ancient-border")), loadImage(imageAsset("ancient-text-" + shape)),
+    loadImage(imageAsset("ancient-flame")),
+  ]);
+  return {mask, glass, border, text, flame};
+}
+
 export async function renderCard(canvas, state, keywords, options = {}) {
-  const shape = ["attack", "power"].includes(state.type) ? state.type : "skill";
+  const shape = ["attack", "power", "quest"].includes(state.type) ? state.type : "skill";
+  const portraitShape = shape === "quest" ? "skill" : shape;
   const rarity = Object.hasOwn(outlineColors, state.rarity) ? state.rarity : "common";
-  const tint = state.palette === "custom" ? state.color : palettes[state.palette][1];
-  const energyPool = ["custom", "curse"].includes(state.palette) ? "colorless" : state.palette;
-  const paletteKeys = Object.keys(palettes).slice(0, 7);
-  const [background, frame, border, banner, plaque, cost, starCost, star, tipTexture, portrait, ...energy] = await Promise.all([
-    loadImage(imageAsset("main-menu")), loadImage(imageAsset("frame-" + shape)),
-    loadImage(imageAsset(rarity + "-border-" + shape)), loadImage(imageAsset(rarity + "-banner")),
+  const isAncient = rarity === "ancient";
+  const energyPool = energyPools.includes(state.palette) ? state.palette : "colorless";
+  const [background, frame, border, banner, plaque, cost, starCost, star, tipTexture, portrait, ancient, energy] = await Promise.all([
+    loadImage(imageAsset("main-menu")),
+    isAncient ? null : loadImage(imageAsset("frame-" + shape)),
+    isAncient ? null : loadImage(imageAsset(rarity + "-border-" + portraitShape)),
+    loadImage(imageAsset(rarity + "-banner")),
     loadImage(imageAsset(rarity + "-type-plaque")),
     loadImage(imageAsset("cost-" + energyPool)),
     state.stars ? loadImage(imageAsset("cost-star")) : null,
     loadImage(imageAsset("star")), loadImage(imageAsset("tooltip")),
     loadPortrait(state.art).catch(() => loadImage(fallbackArt)),
-    ...paletteKeys.map((key) => loadImage(imageAsset("energy-" + key))),
+    isAncient ? loadAncientFace(portraitShape) : null,
+    Promise.all(energyPools.map((key) => loadImage(imageAsset("energy-" + key)))),
+    cardFonts,
   ]);
   if (options.isCurrent && !options.isCurrent()) return;
-  const icons = Object.fromEntries(paletteKeys.map((key, i) => [key, energy[i]]));
+  const icons = Object.fromEntries(energyPools.map((key, i) => [key, energy[i]]));
   icons.energy = icons[energyPool];
   icons.star = star;
   const context = canvas.getContext("2d");
@@ -374,8 +463,8 @@ export async function renderCard(canvas, state, keywords, options = {}) {
   const width = cardWidth + leftMargin + margin + (tips.length ? tips[0].width + 32 : 0);
   const height = Math.max(cardHeight, tipsHeight) + margin * 2;
   const scale = options.scale ?? 1;
-  canvas.width = width * scale;
-  canvas.height = height * scale;
+  canvas.width = Math.ceil(width * scale);
+  canvas.height = Math.ceil(height * scale);
   context.scale(scale, scale);
   drawCover(context, background, 0, 0, width, height);
   context.fillStyle = "rgba(16, 14, 25, .18)";
@@ -383,10 +472,10 @@ export async function renderCard(canvas, state, keywords, options = {}) {
   context.save();
   context.translate(leftMargin, (height - cardHeight) / 2);
   drawCard(context, state, keywords, {
-    pixels: portraitLayer(portrait, state.art),
-    frame: coloredFrame(frame, tint),
-    border, banner, plaque, cost, starCost,
-  }, icons, shape, rarity, tint);
+    portrait,
+    frame: frame && frameTint(frame, state.palette, state.color),
+    border, banner, plaque, cost, starCost, ancient,
+  }, icons, rarity, state.color);
   context.restore();
 
   let y = (height - tipsHeight) / 2;

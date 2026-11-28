@@ -1,3 +1,6 @@
+@font-face { font-family: "Kreon Card"; src: url("assets/kreon-regular.ttf") format("truetype"); font-weight: 400; }
+@font-face { font-family: "Kreon Card"; src: url("assets/kreon-bold.ttf") format("truetype"); font-weight: 700; }
+
 .editor-wrap { width: min(89rem, calc(100% - 2.5rem)); margin-inline: auto; }
 .editor-wrap .brand { text-decoration: none; color: inherit; }
 nav [aria-current="page"] { color: var(--gold); }

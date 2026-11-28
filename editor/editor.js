@@ -1,4 +1,4 @@
-import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=2";
+import {artPath, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const catalog = await loadCatalog();
@@ -36,7 +36,7 @@ async function loadCatalog() {
 
 function options(id, values) {
   for (const [key, value] of Object.entries(values)) {
-    $(id).add(new Option(Array.isArray(value) ? value[0] : value, key));
+    $(id).add(new Option(value, key));
   }
 }
 
