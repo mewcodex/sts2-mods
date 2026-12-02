@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="根据卡池、费用和牌面机制猜出杀戮尖塔 2 的原版卡牌。">
+  <title>尖塔猜牌 · Alriph</title>
+  <link rel="stylesheet" href="../style.css">
+  <link rel="stylesheet" href="game.css?v=1">
+  <script type="module" src="app.js?v=1"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-inner">
+      <a class="brand" href="../">Alriph</a>
+      <nav aria-label="页面导航"><a href="../">模组下载</a><a href="../editor/">卡牌编辑器</a><a href="./" aria-current="page">尖塔猜牌</a></nav>
+    </div>
+  </header>
+  <main class="game-wrap">
+    <header class="game-intro">
+      <div>
+        <p class="game">Slay the Spire 2 · v0.114.0</p>
+        <h1>尖塔猜牌</h1>
+        <p class="muted">在八次内猜出目标卡牌及其形态。</p>
+      </div>
+      <div class="mode-bar" role="group" aria-label="游戏模式">
+        <button type="button" id="daily" aria-pressed="true">每日一题</button>
+        <button type="button" id="practice" aria-pressed="false">自由练习</button>
+      </div>
+    </header>
+
+    <section class="play-panel" aria-label="猜牌">
+      <div class="play-toolbar">
+        <p id="round-label"></p>
+        <p id="attempt-count"></p>
+      </div>
+      <form id="guess-form" autocomplete="off">
+        <div class="search-area">
+          <label class="sr-only" for="card-search">搜索卡牌</label>
+          <input id="card-search" role="combobox" type="text" spellcheck="false" aria-autocomplete="list"
+            aria-controls="suggestions" aria-expanded="false" placeholder="输入卡名、英文名或 ID" disabled>
+          <ul id="suggestions" role="listbox" aria-label="匹配的卡牌" hidden></ul>
+        </div>
+        <button class="primary" id="submit-guess" type="submit" disabled>猜这张</button>
+      </form>
+      <p id="status" class="muted feedback" role="status" aria-live="polite">正在载入原版卡牌…</p>
+      <section class="result" id="result" hidden aria-labelledby="result-title" aria-live="polite">
+        <div class="answer">
+          <img id="answer-art" alt="">
+          <div><h2 id="result-title"></h2><p id="result-name"></p></div>
+        </div>
+        <div class="result-actions">
+          <button type="button" id="share">复制战绩</button>
+          <button type="button" id="next" class="primary" hidden>下一题</button>
+        </div>
+      </section>
+    </section>
+
+    <div class="board-top">
+      <h2 id="board-title">猜测记录</h2>
+      <ul class="legend" aria-label="提示说明">
+        <li class="exact">✓ 相同</li><li class="partial">≈ 有交集</li><li class="miss">× 不同</li>
+        <li class="direction">↑ / ↓ 答案费用更高 / 更低</li>
+      </ul>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-labelledby="board-title">
+      <table>
+        <thead><tr>
+          <th scope="col">猜测卡牌</th><th scope="col">归属卡池</th><th scope="col">能量费用</th>
+          <th scope="col">辉星费用</th><th scope="col">类型</th><th scope="col">稀有度</th>
+          <th scope="col">形态</th><th scope="col">固有关键词</th><th scope="col">状态与资源</th>
+          <th scope="col">描述动作</th>
+        </tr></thead>
+        <tbody id="board"><tr id="empty"><td colspan="10">猜一张牌开始。</td></tr></tbody>
+      </table>
+    </div>
+    <details class="rules">
+      <summary>规则与数据口径</summary>
+      <ul>
+        <li>题库来自二代 v0.114.0 原版图鉴。归属卡池按游戏内部归类，卡框颜色可能不同。</li>
+        <li>费用按所选形态的图鉴数值比较。0 是零费，X 是可变费用，— 表示没有对应费用。</li>
+        <li>固有关键词随形态变化。状态与资源取自牌面术语，描述动作按牌面文字归纳，包含条件和引用效果。</li>
+        <li>状态与资源、固有关键词、描述动作按集合比较，部分相同显示 ≈。每日题目在北京时间零点更换。</li>
+        <li>可以猜任意列出的牌。出题只抽取能凭表中属性唯一识别的形态。</li>
+      </ul>
+    </details>
+  </main>
+</body>
+</html>
