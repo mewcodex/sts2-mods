@@ -1,7 +1,10 @@
-export const pools = {
+export const categories = {
   Ironclad: "铁甲战士", Silent: "静默猎手", Defect: "故障机器人", Regent: "储君",
-  Necrobinder: "亡灵契约师", Fool: "愚者", Colorless: "无色", Event: "事件",
-  Token: "衍生", Status: "状态", Curse: "诅咒", Quest: "任务",
+  Necrobinder: "亡灵契约师", Fool: "愚者", Colorless: "无色", Ancient: "先古", Misc: "衍生",
+};
+export const colors = {
+  Ironclad: "红色", Silent: "绿色", Defect: "蓝色", Regent: "橙色",
+  Necrobinder: "粉色", Fool: "黄色", Colorless: "无色", Curse: "诅咒", Quest: "任务",
 };
 export const types = {Attack: "攻击", Skill: "技能", Power: "能力", Status: "状态", Curse: "诅咒", Quest: "任务"};
 export const rarities = {
@@ -9,8 +12,8 @@ export const rarities = {
   Event: "事件", Token: "衍生", Status: "状态", Curse: "诅咒", Quest: "任务",
 };
 
-export function unpack([id, level, name, english, pool, type, rarity, energy, stars, keywords, terms, actions]) {
-  return {key: id + ":" + level, id, level, name, english, pool, type, rarity, energy, stars, keywords, terms, actions};
+export function unpack([id, level, name, english, pages, color, type, rarity, energy, stars, keywords, terms, actions]) {
+  return {key: id + ":" + level, id, level, name, english, pages, color, type, rarity, energy, stars, keywords, terms, actions};
 }
 
 export function answerCandidates(cards) {
@@ -47,7 +50,8 @@ export function compareSet(value, target) {
 
 export function clues(card, answer) {
   return [
-    [pools[card.pool], compareValue(card.pool, answer.pool)],
+    [card.pages.map((page) => categories[page]), compareSet(card.pages, answer.pages)],
+    [colors[card.color], compareValue(card.color, answer.color)],
     [displayCost(card.energy), compareCost(card.energy, answer.energy)],
     [displayCost(card.stars), compareCost(card.stars, answer.stars)],
     [types[card.type], compareValue(card.type, answer.type)],

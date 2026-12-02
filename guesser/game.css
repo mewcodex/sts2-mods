@@ -86,11 +86,12 @@ tbody td { min-width: 3.5rem; vertical-align: middle; }
   #mobile-record h3 { margin: 0 .16rem .2rem; font-size: .88rem; line-height: 1.3; }
   .mobile-clues {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(12, minmax(0, 1fr));
     gap: .16rem;
     margin: 0;
   }
-  .mobile-clues > div { min-width: 0; border-radius: .24rem; padding: .15rem .25rem; }
+  .mobile-clues > div { grid-column: span 4; min-width: 0; border-radius: .24rem; padding: .15rem .25rem; }
+  .mobile-clues > div:nth-child(-n+4) { grid-column: span 3; }
   .mobile-clues dt { font-size: .65rem; line-height: 1.15; }
   .mobile-clues dd { margin: 0; font-size: .76rem; font-weight: 650; line-height: 1.24; overflow-wrap: anywhere; }
   .mobile-clues .cell-mark { margin-left: .17rem; }

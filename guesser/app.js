@@ -1,4 +1,4 @@
-import {answerCandidates, clues, indexCardNames, normalize, pools, searchCards, unpack} from "./game.js?v=3";
+import {answerCandidates, categories, clues, indexCardNames, normalize, searchCards, unpack} from "./game.js?v=4";
 
 const $ = (id) => document.getElementById(id);
 const input = $("card-search");
@@ -55,7 +55,7 @@ function updateChoices(query = input.value) {
     const name = document.createElement("span");
     name.textContent = card.name;
     const detail = document.createElement("small");
-    detail.textContent = card.english + " · " + pools[card.pool];
+    detail.textContent = card.english + " · " + card.pages.map((page) => categories[page]).join(" / ");
     option.append(name, detail);
     list.append(option);
   }
@@ -237,7 +237,7 @@ $("share").addEventListener("click", async () => {
 
 try {
   const [response, readings] = await Promise.all([
-    fetch("cards.json?v=1"),
+    fetch("cards.json?v=2"),
     fetch("pinyin.json?v=1").then((result) => result.ok ? result.json() : {}).catch(() => ({})),
   ]);
   if (!response.ok) throw new Error("Card data unavailable");
