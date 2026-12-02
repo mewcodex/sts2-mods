@@ -67,16 +67,59 @@ export function normalize(value) {
   return value.normalize("NFKC").toLowerCase().replace(/[\s_'’-]+/g, "");
 }
 
-export function searchCards(cards, value, guessed, count = 18) {
+export function indexCardNames(card, readings) {
+  const name = normalize(card.name);
+  const suffix = name.match(/\+\d*$/)?.[0] || "";
+  const baseName = suffix ? name.slice(0, -suffix.length) : name;
+  const syllables = readings[baseName]?.split(" ");
+  const idSuffix = card.level > 1 ? "+" + card.level : card.level ? "+" : "";
+  card.search = [name, normalize(card.english), normalize(card.id) + idSuffix];
+  card.pinyin = syllables && [...[...baseName].map((character, index) => [character, syllables[index]]),
+    ...[...suffix].map((character) => [character, character])];
+}
+
+function pinyinRank(name, query) {
+  if (!name || !/[a-z]/.test(query)) return Infinity;
+  const sounds = name.map(([, sound]) => sound);
+  const full = sounds.join("");
+  const initials = sounds.map((sound) => sound[0]).join("");
+  if (full === query || full.replace(/\+\d*$/, "") === query) return 2;
+  if (initials === query || initials.replace(/\+\d*$/, "") === query) return 3;
+
+  let best = Infinity;
+  let offsets = new Map();
+  for (const [index, [character, syllable]] of name.entries()) {
+    offsets.set(0, index);
+    const next = new Map();
+    for (const [offset, start] of offsets) {
+      function advance(end) {
+        next.set(end, Math.min(start, next.get(end) ?? Infinity));
+      }
+      if (query.startsWith(character, offset)) advance(offset + character.length);
+      for (let length = 1; length <= syllable.length && query[offset + length - 1] === syllable[length - 1]; length++) {
+        advance(offset + length);
+      }
+    }
+    const start = next.get(query.length);
+    if (start !== undefined) best = Math.min(best, start === 0 ? (index === name.length - 1 ? 5 : 6) : 7);
+    next.delete(query.length);
+    offsets = next;
+  }
+  return best;
+}
+
+export function searchCards(cards, value, guessed, count = 24) {
   const query = normalize(value);
   if (!query) return [];
-  const matches = [[], [], []];
+  const phonetic = query.replaceAll("ü", "v").normalize("NFD").replace(/\p{M}/gu, "");
+  const matches = Array.from({length: 8}, () => []);
   for (const card of cards) {
     if (guessed.has(card.key)) continue;
-    const rank = card.search.reduce((best, label) => {
+    let rank = card.search.reduce((best, label) => {
       const index = label.indexOf(query);
-      return Math.min(best, label === query ? 0 : index === 0 ? 1 : index > 0 ? 2 : Infinity);
+      return Math.min(best, label === query ? 0 : index === 0 ? 1 : index > 0 ? 4 : Infinity);
     }, Infinity);
+    if (rank > 1) rank = Math.min(rank, pinyinRank(card.pinyin, phonetic));
     if (rank < Infinity) matches[rank].push(card);
   }
   return matches.flat().slice(0, count);

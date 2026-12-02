@@ -1,4 +1,4 @@
-import {answerCandidates, clues, normalize, pools, searchCards, unpack} from "./game.js?v=2";
+import {answerCandidates, clues, indexCardNames, normalize, pools, searchCards, unpack} from "./game.js?v=3";
 
 const $ = (id) => document.getElementById(id);
 const input = $("card-search");
@@ -17,6 +17,7 @@ let game;
 let choices = [];
 let selected = null;
 let active = -1;
+let composition = null;
 
 function startGame() {
   const candidates = answers.filter((card) => card.id !== game?.answer.id);
@@ -40,9 +41,9 @@ function hideChoices() {
   submit.disabled = input.disabled || !selected;
 }
 
-function updateChoices() {
+function updateChoices(query = input.value) {
   if (input.disabled) return;
-  choices = searchCards(cards, input.value, new Set(game.guesses));
+  choices = searchCards(cards, query, new Set(game.guesses));
   active = -1;
   list.replaceChildren();
   for (const [index, card] of choices.entries()) {
@@ -62,7 +63,7 @@ function updateChoices() {
   input.setAttribute("aria-expanded", String(!list.hidden));
   input.removeAttribute("aria-activedescendant");
   submit.disabled = !selected && !choices.length;
-  live.textContent = !choices.length && input.value.trim() ? "没有新的匹配卡牌。" : "";
+  live.textContent = !choices.length && query.trim() ? "没有新的匹配卡牌。" : "";
 }
 
 function highlightChoice(index) {
@@ -75,6 +76,7 @@ function highlightChoice(index) {
 }
 
 function choose(card) {
+  if (composition) input.blur();
   selected = card;
   input.value = card.name;
   hideChoices();
@@ -160,8 +162,20 @@ input.addEventListener("input", () => {
   selected = null;
   updateChoices();
 });
+input.addEventListener("compositionstart", () => {
+  composition = {before: input.value.slice(0, input.selectionStart), after: input.value.slice(input.selectionEnd)};
+});
+input.addEventListener("compositionupdate", (event) => {
+  if (!composition) return;
+  selected = null;
+  updateChoices(composition.before + event.data + composition.after);
+});
+input.addEventListener("compositionend", () => {
+  composition = null;
+  updateChoices();
+});
 input.addEventListener("keydown", (event) => {
-  if (event.isComposing) return;
+  if (event.isComposing || composition || event.keyCode === 229) return;
   if (event.key === "Escape" || event.key === "Tab") {
     hideChoices();
     return;
@@ -185,7 +199,7 @@ document.addEventListener("click", (event) => {
 
 $("guess-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  if (input.disabled) return;
+  if (input.disabled || composition) return;
   const query = normalize(input.value);
   const exact = choices.filter((card) => card.search.includes(query));
   let guess = selected || choices[active] || (exact.length === 1 ? exact[0] : null);
@@ -222,11 +236,14 @@ $("share").addEventListener("click", async () => {
 });
 
 try {
-  const response = await fetch("cards.json?v=1");
+  const [response, readings] = await Promise.all([
+    fetch("cards.json?v=1"),
+    fetch("pinyin.json?v=1").then((result) => result.ok ? result.json() : {}).catch(() => ({})),
+  ]);
   if (!response.ok) throw new Error("Card data unavailable");
   const data = await response.json();
   cards = data.cards.map(unpack).sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.level - b.level);
-  for (const card of cards) card.search = [card.name, card.english, card.id + (card.level > 1 ? "+" + card.level : card.level ? "+" : "")].map(normalize);
+  for (const card of cards) indexCardNames(card, readings);
   if (cards.length < 3) throw new Error("Card data incomplete");
   byKey = new Map(cards.map((card) => [card.key, card]));
   answers = answerCandidates(cards);
