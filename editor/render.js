@@ -24,10 +24,11 @@ export const rarities = {
 
 export const keywordOrder = ["Ethereal", "Sly", "Retain", "Innate", "Unplayable", "Exhaust", "Eternal"];
 
-const colors = {
-  gold: "#efc851", blue: "#8ecaef", red: "#ff8785", purple: "#d9b0fc",
-  green: "#a3e695", aqua: "#7de6e5", afterlife: "#d2abea", b: null, i: null,
+export const descriptionColors = {
+  gold: "#efc851", blue: "#87ceeb", red: "#ff5555", purple: "#ee82ee",
+  green: "#7fff00", aqua: "#2aebbe", afterlife: "#d2abea",
 };
+const upgradeColor = descriptionColors.green;
 const outlineColors = {
   common: "#4d4b40", uncommon: "#005c75", rare: "#6b4b00", ancient: "#4d4b40",
   event: "#1b6131", curse: "#550b9e", status: "#4f522f", quest: "#7e3e15",
@@ -180,26 +181,48 @@ function portraitLayer(image, art, width, height, mask) {
   return canvas;
 }
 
-const tokenPattern = /\[(\/?)(gold|blue|red|purple|green|aqua|afterlife|b|i)\]|\[img(?:=\d+(?:x\d+)?)?\](res:\/\/images\/packed\/sprite_fonts\/(?:[a-z_]+_energy_icon|star_icon)\.png)\[\/img\]|(\[E\]|\[star\]|\{singleStarIcon\}|\{singleEnergyIcon\}|\{\w+:energyIcons\(-?\d*\)\}|\{\w+:starIcons\(-?\d*\)\}|\[br\]|\\n|\n)/gi;
+export const descriptionTokens = /\[(\/?)(gold|blue|red|purple|green|aqua|afterlife|b|i)\]|\[img(?:=\d+(?:x\d+)?)?\](res:\/\/images\/packed\/sprite_fonts\/(?:[a-z_]+_energy_icon|star_icon)\.png)\[\/img\]|(\[E\]|\[star\]|\{singleStarIcon\}|\{singleEnergyIcon\}|\{\w+:energyIcons\(-?\d*\)\}|\{\w+:starIcons\(-?\d*\)\}|\[br\]|\\n|\n)/gi;
+
+export function inlineIcon(match) {
+  const icon = /star/i.test(match[0]) ? "star" : "energy";
+  const pool = icon === "energy" && match[3] ? match[3].split("/").pop().replace("_energy_icon.png", "") : null;
+  const count = Number(match[0].match(/\((-?\d+)\)/)?.[1] || 1);
+  const dimensions = match[0].match(/^\[img=(\d+)(?:x(\d+))?\]/i);
+  const width = Math.min(243, Number(dimensions?.[1]) || 24);
+  const height = Math.min(136, Number(dimensions?.[2]) || width);
+  return {icon, pool, count, width, height, fitWidth: 24, fitHeight: 24};
+}
+
+export function inlineIconAsset(icon, pool, palette) {
+  const energy = energyPools.includes(pool) ? pool : energyPools.includes(palette) ? palette : "colorless";
+  return imageAsset(icon === "star" ? "star" : "energy-" + energy);
+}
+
+const wordSegmenter = new Intl.Segmenter(undefined, {granularity: "word"});
+const graphemeSegmenter = new Intl.Segmenter(undefined, {granularity: "grapheme"});
+const lineOpen = /[（〔［｛〈《「『【〖〘〚“‘([{]$/u;
+const lineClose = /^[、。，；：？！％）〕］｝〉》】」』〗〙〛”’…,.?!:;%)\]}]/u;
 
 function tokenize(text) {
   const atoms = [];
   const stack = [];
-  const segmenter = new Intl.Segmenter(undefined, {granularity: "word"});
   const style = () => ({
-    color: [...stack].reverse().find((tag) => colors[tag]) || "",
+    color: [...stack].reverse().find((tag) => descriptionColors[tag]) || "",
     bold: stack.includes("b"),
     italic: stack.includes("i"),
   });
   function pushText(value) {
     const format = style();
-    for (const {segment} of segmenter.segment(value)) {
-      const parts = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(segment) ? [...segment] : [segment];
-      for (const part of parts) atoms.push({text: part, ...format});
+    for (const {segment} of wordSegmenter.segment(value)) {
+      if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(segment)) {
+        for (const {segment: grapheme} of graphemeSegmenter.segment(segment)) atoms.push({text: grapheme, ...format});
+      } else {
+        atoms.push({text: segment, ...format});
+      }
     }
   }
   let offset = 0;
-  for (const match of text.matchAll(tokenPattern)) {
+  for (const match of text.matchAll(descriptionTokens)) {
     pushText(text.slice(offset, match.index));
     offset = match.index + match[0].length;
     if (match[2]) {
@@ -213,12 +236,9 @@ function tokenize(text) {
       atoms.push({newline: true});
       continue;
     }
-    const isStar = /star/i.test(match[0]);
-    const icon = isStar ? "star" : "energy";
-    const pool = !isStar && match[3] ? match[3].split("/").pop().replace("_energy_icon.png", "") : null;
-    const count = Number(match[0].match(/\((-?\d+)\)/)?.[1] || 1);
+    const {count, ...icon} = inlineIcon(match);
     if (count <= 0 || count >= 5) pushText(String(count));
-    for (let i = 0; i < (count > 0 && count < 5 ? count : 1); i++) atoms.push({icon, pool});
+    for (let i = 0; i < (count > 0 && count < 5 ? count : 1); i++) atoms.push(icon);
   }
   pushText(text.slice(offset));
   return atoms;
@@ -248,47 +268,62 @@ async function loadCardFonts(state, language, typeLabel) {
   await Promise.all(loads);
 }
 
-function wrapAtoms(context, atoms, width, size, language) {
+function wrapAtoms(context, atoms, width, size, language, measureForFit = false) {
   const lines = [];
   let items = [];
   let total = 0;
   let continued = false;
   const finish = () => {
     while (items.length && /^\s+$/u.test(items.at(-1).text || "")) total -= items.pop().width;
-    lines.push({items, width: total, continued});
+    const iconHeight = Math.max(0, ...items.map((atom) => measureForFit ? atom.fitHeight || 0 : atom.height || 0));
+    lines.push({items, width: total, continued, iconHeight});
     items = [];
     total = 0;
   };
-  function add(atom) {
-    context.font = font(size, {...atom, emphasis: true}, language);
-    const space = /^\s+$/u.test(atom.text || "");
-    const measure = atom.icon ? size * 1.03 : context.measureText(atom.text).width;
-    if (measure > width && atom.text?.length > 1) {
-      for (const text of [...atom.text]) add({...atom, text});
-      return;
-    }
-    if (total + measure > width && items.length) {
-      // Keep full-width closing punctuation with its preceding glyph.
-      const carry = language === "zhs" && items.length > 1 &&
-        /^[、。，；：？！）》】」』”’]/u.test(atom.text || "") ? items.pop() : null;
-      if (carry) total -= carry.width;
+  function add(segment) {
+    const space = segment.every((atom) => /^\s+$/u.test(atom.text || ""));
+    if (space && !items.length) return;
+    const measured = segment.map((atom) => {
+      context.font = font(size, measureForFit ? {} : {...atom, emphasis: true}, language);
+      const width = atom.icon ? (measureForFit ? atom.fitWidth : atom.width) : context.measureText(atom.text).width;
+      return {...atom, width};
+    });
+    const measure = measured.reduce((sum, atom) => sum + atom.width, 0);
+    if (!space && total + measure > width && items.length) {
       finish();
       continued = true;
-      if (carry) {
-        items.push(carry);
-        total = carry.width;
+    }
+    if (!measureForFit && measure > width) {
+      const parts = segment.flatMap((atom) => atom.text
+        ? Array.from(graphemeSegmenter.segment(atom.text), ({segment: text}) => ({...atom, text}))
+        : [atom]);
+      if (parts.length > 1) {
+        for (const part of parts) add([part]);
+        return;
       }
     }
-    if (space && items.length === 0) return;
-    items.push({...atom, width: measure});
+    items.push(...measured);
     total += measure;
   }
+  let segment = [];
   for (const atom of atoms) {
     if (atom.newline) {
+      if (segment.length) add(segment);
+      segment = [];
       finish();
       continued = false;
-    } else add(atom);
+    } else {
+      const previous = segment.at(-1);
+      const keepTogether = previous && (lineOpen.test(previous.text || "") ||
+        lineClose.test(atom.text || "") || (previous.icon && atom.icon));
+      if (previous && !keepTogether) {
+        add(segment);
+        segment = [];
+      }
+      segment.push(atom);
+    }
   }
+  if (segment.length) add(segment);
   if (items.length || !lines.length || atoms.at(-1)?.newline) finish();
   return lines;
 }
@@ -301,15 +336,16 @@ function drawLines(context, lines, style, icons) {
   for (const line of lines) {
     let start = x + (align === "center" ? (width - line.width) / 2 : 0);
     if (line.continued) top -= wrapTightening;
-    const center = top + lineHeight / 2;
-    top += lineHeight;
+    const height = Math.max(lineHeight, line.iconHeight);
+    const center = top + height / 2;
+    top += height;
     for (const atom of line.items) {
       if (atom.icon) {
         const image = atom.icon === "star" ? icons.star : icons[atom.pool] || icons.energy;
-        context.drawImage(image, start + 1, center - size * .47, size * .94, size * .94);
+        context.drawImage(image, start, center - atom.height / 2, atom.width, atom.height);
       } else {
         context.font = font(size, {...atom, emphasis: true}, language);
-        context.fillStyle = colors[atom.color] || baseText;
+        context.fillStyle = descriptionColors[atom.color] || baseText;
         context.fillText(atom.text, start, center - (language === "zhs" ? 1.5 : 0) + baselineShift);
       }
       start += atom.width;
@@ -318,7 +354,7 @@ function drawLines(context, lines, style, icons) {
 }
 
 function drawTitle(context, text, x, y, width, size, options = {}) {
-  const {outline, align = "center", stroke = 4, language = "eng", bold = true, tracking = 0, shadow = false} = options;
+  const {outline, fill = baseText, align = "center", stroke = 4, language = "eng", bold = true, tracking = 0, shadow = false} = options;
   context.save();
   context.letterSpacing = tracking + "px";
   context.font = font(size, {bold}, language);
@@ -326,7 +362,7 @@ function drawTitle(context, text, x, y, width, size, options = {}) {
     size--;
     context.font = font(size, {bold}, language);
   }
-  context.fillStyle = baseText;
+  context.fillStyle = fill;
   context.textAlign = align;
   context.textBaseline = "middle";
   if (outline) {
@@ -345,7 +381,7 @@ function drawTitle(context, text, x, y, width, size, options = {}) {
   context.restore();
 }
 
-function drawEnergyCost(context, image, value, outline, tint, language) {
+function drawEnergyCost(context, image, value, outline, tint, language, upgraded) {
   if (tint) {
     const chip = offscreen(image.width, image.height);
     const ink = chip.getContext("2d");
@@ -357,7 +393,8 @@ function drawEnergyCost(context, image, value, outline, tint, language) {
   }
   context.drawImage(image, -16, -16, 64, 64);
   const labelY = language === "zhs" ? 16.55 : 18;
-  drawTitle(context, value, 16, labelY, 46, 32, {outline, stroke: 5.5, shadow: true, language, bold: language === "eng"});
+  drawTitle(context, value, 16, labelY, 46, 32, {outline: upgraded ? "#1f5923" : outline,
+    fill: upgraded ? upgradeColor : baseText, stroke: 5.5, shadow: true, language, bold: language === "eng"});
 }
 
 function formatDescription(state, catalog, language) {
@@ -394,16 +431,19 @@ function drawDescription(context, state, catalog, icons, language) {
   const atoms = tokenize(formatDescription(state, catalog, language));
   let size = 21;
 
-  const lineRatio = language === "zhs" ? 32 / 21 : 27 / 21;
+  // NCard measures with the normal font and includes every line's full
+  // height when fitting. Its RichTextLabel only tightens soft line breaks.
+  const lineHeightAt = (fontSize) => Math.ceil(fontSize * (language === "zhs" ? 1.5 : 26.6875 / 21));
   const wrapTightening = 3;
-  let lineHeight = Math.round(size * lineRatio);
-  let lines = wrapAtoms(context, atoms, width, size, language);
-  const totalHeight = () => lines.reduce((sum, line) => sum + lineHeight - (line.continued ? wrapTightening : 0), 0);
-  while (totalHeight() > height && size > 12) {
+  while (size > 12) {
+    const measured = wrapAtoms(context, atoms, width, size, language, true);
+    const measuredHeight = measured.reduce((sum, line) => sum + Math.max(lineHeightAt(size), line.iconHeight), 0);
+    if (measuredHeight <= height) break;
     size--;
-    lineHeight = Math.round(size * lineRatio);
-    lines = wrapAtoms(context, atoms, width, size, language);
   }
+  const lineHeight = lineHeightAt(size);
+  const lines = wrapAtoms(context, atoms, width, size, language);
+  const totalHeight = lines.reduce((sum, line) => sum + Math.max(lineHeight, line.iconHeight) - (line.continued ? wrapTightening : 0), 0);
   context.save();
   context.beginPath();
   context.rect(x, y, width, height);
@@ -411,7 +451,7 @@ function drawDescription(context, state, catalog, icons, language) {
   context.shadowColor = "rgba(0, 0, 0, .25)";
   context.shadowOffsetX = 2 * cardScale;
   context.shadowOffsetY = 2 * cardScale;
-  drawLines(context, lines, {x, y: y + Math.max(0, (height - totalHeight()) / 2), width, size, lineHeight, language, wrapTightening,
+  drawLines(context, lines, {x, y: y + Math.max(0, (height - totalHeight) / 2), width, size, lineHeight, language, wrapTightening,
     baselineShift: language === "eng" ? .55 : 0}, icons);
   context.restore();
 }
@@ -502,20 +542,26 @@ function drawCard(context, state, catalog, layers, icons, rarity, language, type
     context.drawImage(flame, 152 - flame.width * .3, -1 - flame.height * .3, flame.width * .6, flame.height * .6);
   }
   const titleY = language === "zhs" ? 32.4 : 34.65;
-  drawTitle(context, state.name.trim() || (language === "eng" ? "Untitled" : "未命名卡牌"), 150, titleY, 210, 26,
-    {outline: outlineColors[rarity], shadow: true, language, bold: false, tracking: language === "eng" ? 1 : 0});
+  const upgraded = state.upgradeStyle === "plus" || state.upgradeStyle === "numbered";
+  const name = state.name.trim() || (language === "eng" ? "Untitled" : "未命名卡牌");
+  const suffix = upgraded ? "+" + (state.upgradeStyle === "numbered" ? state.upgradeLevel : "") : "";
+  drawTitle(context, name + suffix, 150, titleY, 210, 26,
+    {outline: upgraded ? "#1b6131" : outlineColors[rarity], fill: upgraded ? upgradeColor : baseText,
+      shadow: true, language, bold: false, tracking: language === "eng" ? 1 : 0});
   if (typeLabel) drawTypePlaque(context, plaque, typeLabel, language);
 
   if (state.costKind !== "none") {
     const value = state.costKind === "x" ? "X" : String(state.cost);
     drawEnergyCost(context, cost, value, energyOutline[state.palette] || energyOutline.colorless,
-      state.palette === "custom" ? state.color : null, language);
+      state.palette === "custom" ? state.color : null, language, state.greenCost && state.costKind === "fixed");
   }
   if (state.stars) {
     context.drawImage(starCost, -36, 22, 58, 58);
     const starLabelY = language === "zhs" ? 49 : 51.45;
+    const green = state.greenStars && state.stars !== "X";
     drawTitle(context, state.stars, -7, starLabelY, 30, 22,
-      {outline: "#175561", stroke: 4.5, shadow: true, language, bold: language === "eng"});
+      {outline: green ? "#1f5923" : "#175561", fill: green ? upgradeColor : baseText,
+        stroke: 4.5, shadow: true, language, bold: language === "eng"});
   }
   context.restore();
 }

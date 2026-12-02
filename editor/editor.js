@@ -1,4 +1,5 @@
-import {artPath, handHighlights, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=10";
+import {artPath, handHighlights, keywordOrder, palettes, rarities, renderCard, types} from "./render.js?v=11";
+import {setupDescriptionEditor} from "./description-editor.js?v=11";
 
 const $ = (id) => document.getElementById(id);
 const catalog = await loadCatalog();
@@ -17,6 +18,7 @@ const defaultArt = () => ({
 const initial = {
   name: "剑柄打击", language: "auto", palette: "ironclad", color: "#9c62b1",
   type: "attack", rarity: "common", highlight: "none", costKind: "fixed", cost: 1, stars: "",
+  upgradeStyle: "base", upgradeLevel: 1, greenCost: false, greenStars: false,
   keywords: [], description: "造成9点伤害。\n抽1张牌。", tips: [], art: defaultArt(),
 };
 const maxTips = 8;
@@ -92,6 +94,10 @@ function validateState(input) {
     type: choice(input.type, types, initial.type),
     rarity: choice(input.rarity, rarities, initial.rarity),
     highlight: choice(input.highlight, handHighlights, initial.highlight),
+    upgradeStyle: ["base", "plus", "numbered"].includes(input.upgradeStyle) ? input.upgradeStyle : "base",
+    upgradeLevel: bounded(input.upgradeLevel, 1, 99, 1),
+    greenCost: input.greenCost === true,
+    greenStars: input.greenStars === true,
     costKind: ["fixed", "x", "none"].includes(input.costKind) ? input.costKind : "fixed",
     cost: bounded(input.cost, 0, 99, initial.cost),
     stars: stars(string(input.stars, 2)),
@@ -181,9 +187,15 @@ function renderTipEditors() {
 }
 
 function syncForm() {
-  for (const id of ["name", "language", "palette", "type", "rarity", "highlight", "cost", "stars", "description"]) $(id).value = state[id];
+  for (const id of ["name", "language", "palette", "type", "rarity", "highlight", "cost", "stars"]) $(id).value = state[id];
   $("cost-kind").value = state.costKind;
   $("cost-field").hidden = state.costKind !== "fixed";
+  $("upgrade-style").value = state.upgradeStyle;
+  $("upgrade-level").value = state.upgradeLevel;
+  $("green-cost").checked = state.greenCost;
+  $("green-stars").checked = state.greenStars;
+  updateUpgradeControls();
+  descriptionEditor.set(state.description);
   updatePaletteControls();
   refreshArtControls();
   renderTipEditors();
@@ -249,20 +261,10 @@ async function prepareUpload(file) {
   }
 }
 
-function insertFormat(before, after = "", fallback = "") {
-  const input = $("description");
-  const start = input.selectionStart;
-  const end = input.selectionEnd;
-  const middle = after ? input.value.slice(start, end) || fallback : "";
-  const insertion = before + middle + after;
-  if (input.value.length + insertion.length - (end - start) > input.maxLength) {
-    message("描述已超过可编辑长度。");
-    return;
-  }
-  input.setRangeText(insertion, start, end, "end");
-  if (after) input.setSelectionRange(start + before.length, start + before.length + middle.length);
-  input.focus();
-  input.dispatchEvent(new Event("input"));
+function updateUpgradeControls() {
+  $("upgrade-level-field").hidden = state.upgradeStyle !== "numbered";
+  $("green-cost").disabled = state.costKind !== "fixed";
+  $("green-stars").disabled = !state.stars || state.stars === "X";
 }
 
 function codeForCard() {
@@ -332,12 +334,13 @@ for (const id of keywordOrder) {
   wrapper.append(input, label);
   $("keywords").append(wrapper);
 }
-for (const id of ["name", "language", "type", "rarity", "highlight", "description"]) {
+for (const id of ["name", "language", "type", "rarity", "highlight"]) {
   $(id).addEventListener("input", () => { state[id] = $(id).value; schedulePreview(); });
 }
 $("palette").addEventListener("input", () => {
   state.palette = $("palette").value;
   updatePaletteControls();
+  descriptionEditor.updatePalette();
   schedulePreview();
 });
 $("color").addEventListener("input", () => {
@@ -358,6 +361,7 @@ for (const id of ["color-r", "color-g", "color-b"]) {
 $("cost-kind").addEventListener("input", () => {
   state.costKind = $("cost-kind").value;
   $("cost-field").hidden = state.costKind !== "fixed";
+  updateUpgradeControls();
   schedulePreview();
 });
 $("cost").addEventListener("input", () => {
@@ -367,24 +371,31 @@ $("cost").addEventListener("input", () => {
 $("cost").addEventListener("change", () => { $("cost").value = state.cost; });
 $("stars").addEventListener("input", () => {
   state.stars = stars($("stars").value);
+  updateUpgradeControls();
   schedulePreview();
 });
 $("stars").addEventListener("change", () => { $("stars").value = state.stars; });
-
-const formats = {
-  energy: ["{energyPrefix:energyIcons(1)}"],
-  stars: ["{singleStarIcon}"],
-  gold: ["[gold]", "[/gold]", "关键词"],
-  line: ["\n"],
-};
-$("format-tools").addEventListener("click", (event) => {
-  const format = event.target.closest("[data-format]")?.dataset.format;
-  if (format) insertFormat(...formats[format]);
+$("upgrade-style").addEventListener("input", () => {
+  state.upgradeStyle = $("upgrade-style").value;
+  updateUpgradeControls();
+  schedulePreview();
 });
-$("markup-color").addEventListener("change", () => {
-  const color = $("markup-color").value;
-  if (color) insertFormat("[" + color + "]", "[/" + color + "]", "文字");
-  $("markup-color").value = "";
+$("upgrade-level").addEventListener("input", () => {
+  state.upgradeLevel = bounded($("upgrade-level").valueAsNumber, 1, 99, 1);
+  schedulePreview();
+});
+$("upgrade-level").addEventListener("change", () => { $("upgrade-level").value = state.upgradeLevel; });
+for (const [id, key] of [["green-cost", "greenCost"], ["green-stars", "greenStars"]]) {
+  $(id).addEventListener("change", () => {
+    state[key] = $(id).checked;
+    schedulePreview();
+  });
+}
+const descriptionEditor = setupDescriptionEditor({
+  rich: $("description-rich"), source: $("description"), tools: $("format-tools"),
+  mode: $("description-mode"), color: $("markup-color"), palette: () => state.palette,
+  onChange(text) { state.description = text; schedulePreview(); },
+  onLimit() { message("描述已超过可编辑长度。"); },
 });
 
 $("art-search").addEventListener("input", searchArts);

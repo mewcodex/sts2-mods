@@ -6,8 +6,8 @@
   <meta name="description" content="可视化编辑、分享和导出《杀戮尖塔 2》二创卡牌。">
   <title>卡牌编辑器 · Alriph</title>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="editor.css?v=6">
-  <script type="module" src="editor.js?v=10"></script>
+  <link rel="stylesheet" href="editor.css?v=7">
+  <script type="module" src="editor.js?v=11"></script>
 </head>
 <body>
   <header class="top">
@@ -56,6 +56,15 @@
           <div class="two">
             <label>手牌高亮<select id="highlight"></select></label>
           </div>
+          <fieldset class="upgrade-settings">
+            <legend>升级</legend>
+            <label>牌名样式<select id="upgrade-style"><option value="base">未升级</option><option value="plus">升级（+）</option><option value="numbered">多次升级（+N）</option></select></label>
+            <label id="upgrade-level-field" hidden>升级次数<input id="upgrade-level" type="number" min="1" max="99" value="1"></label>
+            <div class="actions">
+              <label class="check"><input id="green-cost" type="checkbox">能量数字标绿</label>
+              <label class="check"><input id="green-stars" type="checkbox">星星数字标绿</label>
+            </div>
+          </fieldset>
         </section>
 
         <section class="panel" aria-labelledby="card-art">
@@ -88,17 +97,24 @@
 
       <div class="settings">
         <section class="panel" aria-labelledby="description-title">
-          <h2 id="description-title">卡牌描述</h2>
-          <div class="format-tools" id="format-tools" aria-label="快捷插入描述语法">
-            <button type="button" data-format="energy" title="{energyPrefix:energyIcons(1)}">能量图标</button>
-            <button type="button" data-format="stars" title="{singleStarIcon}">星星图标</button>
-            <button type="button" data-format="gold" title="[gold]文字[/gold]">高亮</button>
-            <select id="markup-color" aria-label="文字颜色"><option value="">文字颜色</option><option value="blue">蓝色</option><option value="red">红色</option><option value="purple">紫色</option><option value="green">绿色</option><option value="aqua">青色</option></select>
-            <button type="button" data-format="line" title="插入换行">换行</button>
+          <div class="panel-heading">
+            <h2 id="description-title">卡牌描述</h2>
+            <button type="button" id="description-mode" aria-pressed="false">源码</button>
           </div>
-          <label class="sr-only" for="description">描述语法</label>
-          <textarea id="description" rows="8" maxlength="1400" spellcheck="false"></textarea>
-          <p class="muted">选中文字后可套用格式。支持 <code>[gold]…[/gold]</code>、<code>[E]</code>、<code>energyIcons(n)</code> 和星星图标。</p>
+          <div class="description-composer">
+            <div class="format-tools" id="format-tools" role="group" aria-label="描述格式">
+              <button type="button" data-format="energy" title="{energyPrefix:energyIcons(1)}">能量图标</button>
+              <button type="button" data-format="stars" title="{singleStarIcon}">星星图标</button>
+              <button type="button" class="keyword-format" data-format="gold" title="[gold]文字[/gold]">关键词高亮</button>
+              <button type="button" class="upgrade-format" data-format="green" title="[green]升级变化[/green]">升级高亮</button>
+              <button type="button" data-format="b" aria-label="粗体" title="粗体"><b>B</b></button>
+              <button type="button" data-format="i" aria-label="斜体" title="斜体"><i>I</i></button>
+              <select id="markup-color" aria-label="文字颜色"><option value="">文字颜色</option><option value="blue">蓝色</option><option value="red">红色</option><option value="purple">紫色</option><option value="aqua">青色</option><option value="afterlife">余晖</option></select>
+              <button type="button" data-format="line" title="插入换行">换行</button>
+            </div>
+            <div id="description-rich" class="description-rich" contenteditable="true" role="textbox" aria-label="可视化卡牌描述" aria-multiline="true" spellcheck="false"></div>
+            <textarea id="description" aria-label="描述语法" rows="8" maxlength="1400" spellcheck="false" hidden></textarea>
+          </div>
           <fieldset>
             <legend>关键词</legend>
             <div id="keywords" class="keywords"></div>
