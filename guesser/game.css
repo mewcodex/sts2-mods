@@ -73,38 +73,27 @@ tbody td { min-width: 3.5rem; vertical-align: middle; }
   .legend { gap: .15rem; font-size: .68rem; }
   .legend li { padding: .03rem .23rem; }
   .table-scroll { display: none; }
-  .mobile-board {
-    display: block;
+  .mobile-board { display: block; }
+  .mobile-empty, #mobile-record > li {
     padding: .37rem;
     background: #191722;
     border: 1px solid var(--rule);
     border-radius: .55rem;
   }
   .mobile-empty { padding: .4rem; color: var(--muted); font-size: .85rem; }
-  .history-picker { display: grid; grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; gap: .25rem; }
-  .history-picker button, .history-picker select { min-height: 2.75rem; padding: .15rem .4rem; }
-  .history-picker button { font-size: 1.24rem; line-height: 1; }
-  .history-picker select {
-    min-width: 0;
-    border: 1px solid #514a61;
-    border-radius: .38rem;
-    background: #272334;
-    color: inherit;
-    font: inherit;
-    font-size: 1rem;
-  }
-  #mobile-clues { display: grid; gap: .2rem; margin: .35rem 0 0; }
-  #mobile-clues > div {
+  #mobile-record { display: grid; gap: .32rem; margin: 0; padding: 0; list-style: none; }
+  #mobile-record > li { min-width: 0; margin: 0; }
+  #mobile-record h3 { margin: 0 .16rem .2rem; font-size: .88rem; line-height: 1.3; }
+  .mobile-clues {
     display: grid;
-    grid-template-columns: 5.3rem minmax(0, 1fr);
-    align-items: center;
-    gap: .25rem;
-    min-height: 2rem;
-    border-radius: .28rem;
-    padding: .18rem .5rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .16rem;
+    margin: 0;
   }
-  #mobile-clues dt { font-size: .76rem; line-height: 1.3; }
-  #mobile-clues dd { margin: 0; text-align: right; font-size: .85rem; font-weight: 650; line-height: 1.3; }
+  .mobile-clues > div { min-width: 0; border-radius: .24rem; padding: .15rem .25rem; }
+  .mobile-clues dt { font-size: .65rem; line-height: 1.15; }
+  .mobile-clues dd { margin: 0; font-size: .76rem; font-weight: 650; line-height: 1.24; overflow-wrap: anywhere; }
+  .mobile-clues .cell-mark { margin-left: .17rem; }
 }
 @media (max-width: 44rem) and (orientation: portrait) and (max-height: 580px) {
   .game-wrap { padding-top: .35rem; }

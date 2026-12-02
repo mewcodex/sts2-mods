@@ -6,8 +6,8 @@
   <meta name="description" content="根据卡池、费用和牌面机制猜出杀戮尖塔 2 的原版卡牌。">
   <title>尖塔猜牌 · Alriph</title>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="game.css?v=3">
-  <script type="module" src="app.js?v=2"></script>
+  <link rel="stylesheet" href="game.css?v=4">
+  <script type="module" src="app.js?v=3"></script>
 </head>
 <body>
   <header class="top">
@@ -53,14 +53,7 @@
     </div>
     <section class="mobile-board" aria-labelledby="board-title">
       <p class="mobile-empty" id="mobile-empty">猜一张牌开始。</p>
-      <div id="mobile-record" hidden>
-        <div class="history-picker">
-          <button type="button" id="previous-guess" aria-label="上一条猜测">‹</button>
-          <select id="guess-history" aria-label="选择猜测记录"></select>
-          <button type="button" id="next-guess" aria-label="下一条猜测">›</button>
-        </div>
-        <dl id="mobile-clues"></dl>
-      </div>
+      <ol id="mobile-record" role="list" hidden></ol>
     </section>
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="board-title">
       <table>

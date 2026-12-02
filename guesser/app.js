@@ -7,7 +7,7 @@ const submit = $("submit-guess");
 const board = $("board");
 const empty = $("empty");
 const live = $("status");
-const history = $("guess-history");
+const mobileRecord = $("mobile-record");
 const clueNames = Array.from(document.querySelectorAll("thead th"), (heading) => heading.textContent).slice(1);
 const compactTouch = matchMedia("(max-width: 44rem) and (orientation: portrait) and (pointer: coarse)");
 let cards = [];
@@ -112,41 +112,38 @@ function addRow(card, answer) {
   english.textContent = card.english;
   name.append(english);
   row.append(name);
-  for (const [value, signal] of clues(card, answer)) fillClue(row.insertCell(), value, signal);
-  board.append(row);
-}
-
-function renderMobileClues() {
-  const index = history.selectedIndex;
-  const guess = byKey.get(game.guesses[index]);
-  if (!guess) return;
-  $("previous-guess").disabled = index === 0;
-  $("next-guess").disabled = index === game.guesses.length - 1;
-  $("mobile-clues").replaceChildren(...clues(guess, game.answer).map(([value, signal], column) => {
-    const item = document.createElement("div");
+  const mobileCard = document.createElement("li");
+  const title = document.createElement("h3");
+  title.textContent = card.name;
+  const grid = document.createElement("dl");
+  grid.className = "mobile-clues";
+  for (const [column, [value, signal]] of clues(card, answer).entries()) {
+    fillClue(row.insertCell(), value, signal);
+    const tile = document.createElement("div");
     const term = document.createElement("dt");
     const detail = document.createElement("dd");
     term.textContent = clueNames[column];
     fillClue(detail, value, signal);
-    item.className = signal.kind;
-    item.append(term, detail);
-    return item;
-  }));
+    tile.className = signal.kind;
+    tile.append(term, detail);
+    grid.append(tile);
+  }
+  mobileCard.append(title, grid);
+  board.append(row);
+  mobileRecord.append(mobileCard);
 }
 
 function renderGame() {
   const won = game.guesses.at(-1) === game.answer.key;
   input.disabled = won;
   $("guess-form").hidden = won;
+  mobileRecord.replaceChildren();
   if (game.guesses.length) {
     board.replaceChildren();
     for (const key of game.guesses) addRow(byKey.get(key), game.answer);
   } else board.replaceChildren(empty);
   $("mobile-empty").hidden = game.guesses.length > 0;
-  $("mobile-record").hidden = game.guesses.length === 0;
-  history.replaceChildren(...game.guesses.map((key) => new Option(byKey.get(key).name)));
-  history.selectedIndex = game.guesses.length - 1;
-  renderMobileClues();
+  mobileRecord.hidden = game.guesses.length === 0;
   $("result").hidden = !won;
   if (won) {
     $("result-title").textContent = "猜对了";
@@ -205,15 +202,6 @@ $("guess-form").addEventListener("submit", (event) => {
   else if (compactTouch.matches) input.blur();
   else input.focus();
 });
-
-history.addEventListener("change", renderMobileClues);
-for (const [id, direction] of [["previous-guess", -1], ["next-guess", 1]]) {
-  $(id).addEventListener("click", () => {
-    history.selectedIndex += direction;
-    renderMobileClues();
-    if ($(id).disabled) history.focus();
-  });
-}
 
 $("next").addEventListener("click", () => {
   startGame();
