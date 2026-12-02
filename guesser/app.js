@@ -1,4 +1,4 @@
-import {clues, dailyAnswer, dailyOrder, dayAt, limit, normalize, pools, searchCards, unpack} from "./game.js?v=1";
+import {answerCandidates, clues, normalize, pools, searchCards, unpack} from "./game.js?v=2";
 
 const $ = (id) => document.getElementById(id);
 const input = $("card-search");
@@ -6,54 +6,22 @@ const list = $("suggestions");
 const submit = $("submit-guess");
 const board = $("board");
 const empty = $("empty");
-const progress = $("attempt-count");
 const live = $("status");
-const storageKey = "sts2-guess:v114:";
-
-let mode = "daily";
+const history = $("guess-history");
+const clueNames = Array.from(document.querySelectorAll("thead th"), (heading) => heading.textContent).slice(1);
+const compactTouch = matchMedia("(max-width: 44rem) and (orientation: portrait) and (pointer: coarse)");
 let cards = [];
-let order = [];
+let answers = [];
 let byKey;
-let daily;
-let practice;
+let game;
 let choices = [];
 let selected = null;
 let active = -1;
 
-function round() {
-  return mode === "daily" ? daily : practice;
-}
-
-function isDone(game) {
-  return game.guesses.at(-1) === game.answer.key || game.guesses.length >= limit;
-}
-
-function readDaily(day) {
-  const game = {day, answer: dailyAnswer(order, day.index), guesses: []};
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey + day.date));
-    if (saved?.answer !== game.answer.key || !Array.isArray(saved.guesses)) return game;
-    for (const key of saved.guesses) {
-      if (!byKey.has(key) || game.guesses.includes(key) || isDone(game)) break;
-      game.guesses.push(key);
-    }
-  } catch {
-    // Daily play still works if storage is unavailable.
-  }
-  return game;
-}
-
-function rememberDaily() {
-  try {
-    localStorage.setItem(storageKey + daily.day.date, JSON.stringify({answer: daily.answer.key, guesses: daily.guesses}));
-  } catch {
-    // Keep the active round in memory.
-  }
-}
-
-function newPractice() {
-  const candidates = order.filter((card) => card.id !== daily.answer.id && card.id !== practice?.answer.id);
-  return {answer: candidates[Math.floor(Math.random() * candidates.length)], guesses: []};
+function startGame() {
+  const candidates = answers.filter((card) => card.id !== game?.answer.id);
+  game = {answer: candidates[Math.floor(Math.random() * candidates.length)], guesses: []};
+  renderGame();
 }
 
 function resetSearch() {
@@ -74,7 +42,7 @@ function hideChoices() {
 
 function updateChoices() {
   if (input.disabled) return;
-  choices = searchCards(cards, input.value, new Set(round().guesses));
+  choices = searchCards(cards, input.value, new Set(game.guesses));
   active = -1;
   list.replaceChildren();
   for (const [index, card] of choices.entries()) {
@@ -110,11 +78,10 @@ function choose(card) {
   selected = card;
   input.value = card.name;
   hideChoices();
-  input.focus();
+  (compactTouch.matches ? submit : input).focus();
 }
 
-function guessingCell(value, signal) {
-  const cell = document.createElement("td");
+function fillClue(cell, value, signal) {
   cell.className = signal.kind;
   if (Array.isArray(value) && value.length) {
     cell.append(...value.map((label) => {
@@ -134,7 +101,6 @@ function guessingCell(value, signal) {
   label.className = "sr-only";
   label.textContent = "（" + signal.label + "）";
   cell.append(mark, label);
-  return cell;
 }
 
 function addRow(card, answer) {
@@ -145,50 +111,52 @@ function addRow(card, answer) {
   const english = document.createElement("small");
   english.textContent = card.english;
   name.append(english);
-  row.append(name, ...clues(card, answer).map(([value, signal]) => guessingCell(value, signal)));
+  row.append(name);
+  for (const [value, signal] of clues(card, answer)) fillClue(row.insertCell(), value, signal);
   board.append(row);
 }
 
-function renderGame(message = "") {
-  const game = round();
-  const done = isDone(game);
+function renderMobileClues() {
+  const index = history.selectedIndex;
+  const guess = byKey.get(game.guesses[index]);
+  if (!guess) return;
+  $("previous-guess").disabled = index === 0;
+  $("next-guess").disabled = index === game.guesses.length - 1;
+  $("mobile-clues").replaceChildren(...clues(guess, game.answer).map(([value, signal], column) => {
+    const item = document.createElement("div");
+    const term = document.createElement("dt");
+    const detail = document.createElement("dd");
+    term.textContent = clueNames[column];
+    fillClue(detail, value, signal);
+    item.className = signal.kind;
+    item.append(term, detail);
+    return item;
+  }));
+}
+
+function renderGame() {
   const won = game.guesses.at(-1) === game.answer.key;
-  input.disabled = done;
-  $("daily").setAttribute("aria-pressed", String(mode === "daily"));
-  $("practice").setAttribute("aria-pressed", String(mode === "practice"));
-  $("round-label").textContent = mode === "daily" ? "每日挑战 · " + daily.day.date : "自由练习";
-  progress.textContent = game.guesses.length + " / " + limit + " 次";
+  input.disabled = won;
+  $("guess-form").hidden = won;
   if (game.guesses.length) {
     board.replaceChildren();
     for (const key of game.guesses) addRow(byKey.get(key), game.answer);
   } else board.replaceChildren(empty);
-  $("result").hidden = !done;
-  $("next").hidden = mode !== "practice";
-  if (done) {
-    $("result-title").textContent = won ? "猜对了" : "本题已结束";
+  $("mobile-empty").hidden = game.guesses.length > 0;
+  $("mobile-record").hidden = game.guesses.length === 0;
+  history.replaceChildren(...game.guesses.map((key) => new Option(byKey.get(key).name)));
+  history.selectedIndex = game.guesses.length - 1;
+  renderMobileClues();
+  $("result").hidden = !won;
+  if (won) {
+    $("result-title").textContent = "猜对了";
     $("result-name").textContent = game.answer.name + " · " + game.answer.english;
     const art = $("answer-art");
     art.hidden = game.answer.id === "dingy_dagger" && game.answer.level >= 3;
     if (!art.hidden) art.src = "../editor/assets/portraits/" + game.answer.id + ".webp";
-    live.textContent = "";
-  } else live.textContent = message;
+  }
+  live.textContent = "";
   resetSearch();
-}
-
-function changeMode(nextMode) {
-  if (!cards.length || mode === nextMode) return;
-  refreshDay();
-  mode = nextMode;
-  if (mode === "practice" && !practice) practice = newPractice();
-  renderGame();
-}
-
-function refreshDay() {
-  if (!daily) return;
-  const day = dayAt();
-  if (day.date === daily.day.date) return;
-  daily = readDaily(day);
-  if (mode === "daily") renderGame("新的每日题目已开始。");
 }
 
 input.addEventListener("input", () => {
@@ -221,42 +189,42 @@ document.addEventListener("click", (event) => {
 $("guess-form").addEventListener("submit", (event) => {
   event.preventDefault();
   if (input.disabled) return;
-  const previous = round();
-  refreshDay();
-  if (previous !== round()) return;
   const query = normalize(input.value);
   const exact = choices.filter((card) => card.search.includes(query));
   let guess = selected || choices[active] || (exact.length === 1 ? exact[0] : null);
-  if (!guess && choices.length === 1 && !previous.guesses.some((key) => byKey.get(key).search.includes(query))) {
+  if (!guess && choices.length === 1 && !game.guesses.some((key) => byKey.get(key).search.includes(query))) {
     guess = choices[0];
   }
-  if (!guess || previous.guesses.includes(guess.key)) {
+  if (!guess || game.guesses.includes(guess.key)) {
     live.textContent = "请从候选牌里选定一个形态。";
     return;
   }
-  previous.guesses.push(guess.key);
-  if (mode === "daily") rememberDaily();
-  renderGame("已提交「" + guess.name + "」。");
-  if (isDone(previous)) $("share").focus();
+  game.guesses.push(guess.key);
+  renderGame();
+  if (guess.key === game.answer.key) $("next").focus();
+  else if (compactTouch.matches) input.blur();
   else input.focus();
 });
 
-$("daily").addEventListener("click", () => changeMode("daily"));
-$("practice").addEventListener("click", () => changeMode("practice"));
+history.addEventListener("change", renderMobileClues);
+for (const [id, direction] of [["previous-guess", -1], ["next-guess", 1]]) {
+  $(id).addEventListener("click", () => {
+    history.selectedIndex += direction;
+    renderMobileClues();
+    if ($(id).disabled) history.focus();
+  });
+}
+
 $("next").addEventListener("click", () => {
-  practice = newPractice();
-  renderGame();
-  input.focus();
+  startGame();
+  if (!compactTouch.matches) input.focus();
 });
 $("answer-art").addEventListener("error", () => { $("answer-art").hidden = true; });
 $("share").addEventListener("click", async () => {
-  const game = round();
-  const won = game.guesses.at(-1) === game.answer.key;
   const lines = game.guesses.map((key) => clues(byKey.get(key), game.answer).map(([, s]) =>
     s.kind === "exact" ? "🟩" : s.kind === "partial" ? "🟨" : "🟥").join(""));
-  const date = mode === "daily" ? daily.day.date : "自由练习";
   const url = new URL("./", location.href);
-  const text = ["尖塔猜牌 · " + date + " · " + (won ? game.guesses.length : "×") + "/" + limit, ...lines, url.href].join("\n");
+  const text = ["尖塔猜牌", ...lines, url.href].join("\n");
   try {
     await navigator.clipboard.writeText(text);
     live.textContent = "战绩已复制，内容不含答案。";
@@ -273,12 +241,9 @@ try {
   for (const card of cards) card.search = [card.name, card.english, card.id + (card.level > 1 ? "+" + card.level : card.level ? "+" : "")].map(normalize);
   if (cards.length < 3) throw new Error("Card data incomplete");
   byKey = new Map(cards.map((card) => [card.key, card]));
-  order = dailyOrder(cards);
-  if (order.length < 3) throw new Error("Not enough distinct answers");
-  daily = readDaily(dayAt());
-  renderGame();
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshDay(); });
-  setInterval(refreshDay, 30_000);
+  answers = answerCandidates(cards);
+  if (answers.length < 3) throw new Error("Not enough distinct answers");
+  startGame();
 } catch (error) {
   live.textContent = "原版题库载入失败，请刷新页面重试。";
   console.error(error);

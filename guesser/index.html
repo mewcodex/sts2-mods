@@ -6,8 +6,8 @@
   <meta name="description" content="根据卡池、费用和牌面机制猜出杀戮尖塔 2 的原版卡牌。">
   <title>尖塔猜牌 · Alriph</title>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="game.css?v=1">
-  <script type="module" src="app.js?v=1"></script>
+  <link rel="stylesheet" href="game.css?v=2">
+  <script type="module" src="app.js?v=2"></script>
 </head>
 <body>
   <header class="top">
@@ -18,22 +18,10 @@
   </header>
   <main class="game-wrap">
     <header class="game-intro">
-      <div>
-        <p class="game">Slay the Spire 2 · v0.114.0</p>
-        <h1>尖塔猜牌</h1>
-        <p class="muted">在八次内猜出目标卡牌及其形态。</p>
-      </div>
-      <div class="mode-bar" role="group" aria-label="游戏模式">
-        <button type="button" id="daily" aria-pressed="true">每日一题</button>
-        <button type="button" id="practice" aria-pressed="false">自由练习</button>
-      </div>
+      <h1>尖塔猜牌</h1>
     </header>
 
     <section class="play-panel" aria-label="猜牌">
-      <div class="play-toolbar">
-        <p id="round-label"></p>
-        <p id="attempt-count"></p>
-      </div>
       <form id="guess-form" autocomplete="off">
         <div class="search-area">
           <label class="sr-only" for="card-search">搜索卡牌</label>
@@ -51,7 +39,7 @@
         </div>
         <div class="result-actions">
           <button type="button" id="share">复制战绩</button>
-          <button type="button" id="next" class="primary" hidden>下一题</button>
+          <button type="button" id="next" class="primary">下一题</button>
         </div>
       </section>
     </section>
@@ -63,6 +51,17 @@
         <li class="direction">↑ / ↓ 答案费用更高 / 更低</li>
       </ul>
     </div>
+    <section class="mobile-board" aria-labelledby="board-title">
+      <p class="mobile-empty" id="mobile-empty">猜一张牌开始。</p>
+      <div id="mobile-record" hidden>
+        <div class="history-picker">
+          <button type="button" id="previous-guess" aria-label="上一条猜测">‹</button>
+          <select id="guess-history" aria-label="选择猜测记录"></select>
+          <button type="button" id="next-guess" aria-label="下一条猜测">›</button>
+        </div>
+        <dl id="mobile-clues"></dl>
+      </div>
+    </section>
     <div class="table-scroll" tabindex="0" role="region" aria-labelledby="board-title">
       <table>
         <thead><tr>
@@ -74,16 +73,6 @@
         <tbody id="board"><tr id="empty"><td colspan="10">猜一张牌开始。</td></tr></tbody>
       </table>
     </div>
-    <details class="rules">
-      <summary>规则与数据口径</summary>
-      <ul>
-        <li>题库来自二代 v0.114.0 原版图鉴。归属卡池按游戏内部归类，卡框颜色可能不同。</li>
-        <li>费用按所选形态的图鉴数值比较。0 是零费，X 是可变费用，— 表示没有对应费用。</li>
-        <li>固有关键词随形态变化。状态与资源取自牌面术语，描述动作按牌面文字归纳，包含条件和引用效果。</li>
-        <li>状态与资源、固有关键词、描述动作按集合比较，部分相同显示 ≈。每日题目在北京时间零点更换。</li>
-        <li>可以猜任意列出的牌。出题只抽取能凭表中属性唯一识别的形态。</li>
-      </ul>
-    </details>
   </main>
 </body>
 </html>

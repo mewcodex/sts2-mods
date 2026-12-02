@@ -1,8 +1,3 @@
-export const limit = 8;
-const dayMs = 86_400_000;
-const beijingMs = 8 * 3_600_000;
-const originDay = Math.floor(Date.UTC(2026, 11, 2) / dayMs);
-
 export const pools = {
   Ironclad: "铁甲战士", Silent: "静默猎手", Defect: "故障机器人", Regent: "储君",
   Necrobinder: "亡灵契约师", Fool: "愚者", Colorless: "无色", Event: "事件",
@@ -18,12 +13,7 @@ export function unpack([id, level, name, english, pool, type, rarity, energy, st
   return {key: id + ":" + level, id, level, name, english, pool, type, rarity, energy, stars, keywords, terms, actions};
 }
 
-export function dayAt(time = Date.now()) {
-  const day = Math.floor((time + beijingMs) / dayMs);
-  return {date: new Date(day * dayMs).toISOString().slice(0, 10), index: day - originDay};
-}
-
-export function dailyOrder(cards) {
+export function answerCandidates(cards) {
   const signatures = new Map();
   for (const card of cards) {
     const signature = JSON.stringify(clues(card, card).map(([value]) => value));
@@ -32,21 +22,7 @@ export function dailyOrder(cards) {
     signatures.set(signature, matches);
   }
   // Every target is uniquely identifiable by the columns in the table.
-  const order = [...signatures.values()].filter((matches) => matches.length === 1).map(([card]) => card);
-  order.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
-  let seed = 0x114a7b9a;
-  for (let i = order.length - 1; i > 0; i--) {
-    seed ^= seed << 13;
-    seed ^= seed >>> 17;
-    seed ^= seed << 5;
-    const index = (seed >>> 0) % (i + 1);
-    [order[index], order[i]] = [order[i], order[index]];
-  }
-  return order;
-}
-
-export function dailyAnswer(order, index) {
-  return order[((index % order.length) + order.length) % order.length];
+  return [...signatures.values()].filter((matches) => matches.length === 1).map(([card]) => card);
 }
 
 const same = {mark: "✓", kind: "exact", label: "相同"};
