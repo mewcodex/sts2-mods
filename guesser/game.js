@@ -73,9 +73,10 @@ export function normalize(value) {
 
 export function indexCardNames(card, readings) {
   const name = normalize(card.name);
-  const suffix = name.match(/\+\d*$/)?.[0] || "";
+  const match = name.match(/\+\d*$/);
+  const suffix = match ? match[0] : "";
   const baseName = suffix ? name.slice(0, -suffix.length) : name;
-  const syllables = readings[baseName]?.split(" ");
+  const syllables = readings[baseName] && readings[baseName].split(" ");
   const idSuffix = card.level > 1 ? "+" + card.level : card.level ? "+" : "";
   card.search = [name, normalize(card.english), normalize(card.id) + idSuffix];
   card.pinyin = syllables && [...[...baseName].map((character, index) => [character, syllables[index]]),
@@ -97,7 +98,7 @@ function pinyinRank(name, query) {
     const next = new Map();
     for (const [offset, start] of offsets) {
       function advance(end) {
-        next.set(end, Math.min(start, next.get(end) ?? Infinity));
+        next.set(end, next.has(end) ? Math.min(start, next.get(end)) : start);
       }
       if (query.startsWith(character, offset)) advance(offset + character.length);
       for (let length = 1; length <= syllable.length && query[offset + length - 1] === syllable[length - 1]; length++) {
@@ -115,7 +116,7 @@ function pinyinRank(name, query) {
 export function searchCards(cards, value, guessed, count = 24) {
   const query = normalize(value);
   if (!query) return [];
-  const phonetic = query.replaceAll("ü", "v").normalize("NFD").replace(/\p{M}/gu, "");
+  const phonetic = query.replace(/ü/g, "v").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const matches = Array.from({length: 8}, () => []);
   for (const card of cards) {
     if (guessed.has(card.key)) continue;
@@ -126,5 +127,5 @@ export function searchCards(cards, value, guessed, count = 24) {
     if (rank > 1) rank = Math.min(rank, pinyinRank(card.pinyin, phonetic));
     if (rank < Infinity) matches[rank].push(card);
   }
-  return matches.flat().slice(0, count);
+  return [].concat(...matches).slice(0, count);
 }

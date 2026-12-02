@@ -1,4 +1,4 @@
-import {answerCandidates, categories, clues, indexCardNames, normalize, searchCards, unpack} from "./game.js?v=4";
+import {answerCandidates, categories, clues, indexCardNames, normalize, searchCards, unpack} from "./game.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const input = $("card-search");
@@ -20,7 +20,7 @@ let active = -1;
 let composition = null;
 
 function startGame() {
-  const candidates = answers.filter((card) => card.id !== game?.answer.id);
+  const candidates = answers.filter((card) => !game || card.id !== game.answer.id);
   game = {answer: candidates[Math.floor(Math.random() * candidates.length)], guesses: []};
   renderGame();
 }
@@ -35,21 +35,28 @@ function hideChoices() {
   choices = [];
   active = -1;
   list.hidden = true;
-  list.replaceChildren();
+  list.textContent = "";
   input.setAttribute("aria-expanded", "false");
   input.removeAttribute("aria-activedescendant");
-  submit.disabled = input.disabled || !selected;
+  syncSubmit(composition ? composition.query : input.value);
+}
+
+function syncSubmit(query) {
+  submit.disabled = input.disabled || (!selected && !query.trim());
 }
 
 function updateChoices(query = input.value) {
   if (input.disabled) return;
   choices = searchCards(cards, query, new Set(game.guesses));
   active = -1;
-  list.replaceChildren();
+  list.textContent = "";
   for (const [index, card] of choices.entries()) {
-    const option = document.createElement("li");
+    const item = document.createElement("li");
+    item.setAttribute("role", "presentation");
+    const option = document.createElement("button");
+    option.type = "button";
+    option.tabIndex = -1;
     option.id = "suggestion-" + index;
-    option.dataset.index = index;
     option.setAttribute("role", "option");
     option.setAttribute("aria-selected", "false");
     const name = document.createElement("span");
@@ -57,26 +64,31 @@ function updateChoices(query = input.value) {
     const detail = document.createElement("small");
     detail.textContent = card.english + " · " + card.pages.map((page) => categories[page]).join(" / ");
     option.append(name, detail);
-    list.append(option);
+    option.addEventListener("click", () => choose(card));
+    item.append(option);
+    list.append(item);
   }
   list.hidden = !choices.length;
   input.setAttribute("aria-expanded", String(!list.hidden));
   input.removeAttribute("aria-activedescendant");
-  submit.disabled = !selected && !choices.length;
+  syncSubmit(query);
   live.textContent = !choices.length && query.trim() ? "没有新的匹配卡牌。" : "";
 }
 
 function highlightChoice(index) {
-  if (active >= 0) list.children[active].setAttribute("aria-selected", "false");
+  if (active >= 0) list.children[active].firstElementChild.setAttribute("aria-selected", "false");
   active = index;
-  const option = list.children[index];
+  const option = list.children[index].firstElementChild;
   option.setAttribute("aria-selected", "true");
   input.setAttribute("aria-activedescendant", option.id);
   option.scrollIntoView({block: "nearest"});
 }
 
 function choose(card) {
-  if (composition) input.blur();
+  if (composition) {
+    composition = null;
+    input.blur();
+  }
   selected = card;
   input.value = card.name;
   hideChoices();
@@ -136,14 +148,14 @@ function addRow(card, answer) {
 }
 
 function renderGame() {
-  const won = game.guesses.at(-1) === game.answer.key;
+  const won = game.guesses[game.guesses.length - 1] === game.answer.key;
   input.disabled = won;
   $("guess-form").hidden = won;
-  mobileRecord.replaceChildren();
+  mobileRecord.textContent = "";
+  board.textContent = "";
   if (game.guesses.length) {
-    board.replaceChildren();
     for (const key of game.guesses) addRow(byKey.get(key), game.answer);
-  } else board.replaceChildren(empty);
+  } else board.append(empty);
   $("mobile-empty").hidden = game.guesses.length > 0;
   mobileRecord.hidden = game.guesses.length === 0;
   $("result").hidden = !won;
@@ -160,17 +172,20 @@ function renderGame() {
 
 input.addEventListener("input", () => {
   selected = null;
+  if (composition) return;
   updateChoices();
 });
 input.addEventListener("compositionstart", () => {
-  composition = {before: input.value.slice(0, input.selectionStart), after: input.value.slice(input.selectionEnd)};
+  composition = {before: input.value.slice(0, input.selectionStart), after: input.value.slice(input.selectionEnd), query: input.value};
 });
 input.addEventListener("compositionupdate", (event) => {
   if (!composition) return;
   selected = null;
-  updateChoices(composition.before + event.data + composition.after);
+  composition.query = composition.before + event.data + composition.after;
+  updateChoices(composition.query);
 });
 input.addEventListener("compositionend", () => {
+  if (!composition) return;
   composition = null;
   updateChoices();
 });
@@ -189,32 +204,51 @@ input.addEventListener("keydown", (event) => {
   highlightChoice(index);
 });
 list.addEventListener("mousedown", (event) => event.preventDefault());
-list.addEventListener("click", (event) => {
-  const item = event.target.closest("[data-index]");
-  if (item) choose(choices[Number(item.dataset.index)]);
+for (const control of [list, submit]) {
+  control.addEventListener("pointerdown", (event) => {
+    if (composition) event.preventDefault();
+  });
+}
+submit.addEventListener("mousedown", (event) => {
+  if (composition) event.preventDefault();
 });
 document.addEventListener("click", (event) => {
   if (!event.target.closest("#guess-form") && !list.hidden) hideChoices();
 });
 
-$("guess-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (input.disabled || composition) return;
-  const query = normalize(input.value);
-  const exact = choices.filter((card) => card.search.includes(query));
+function submitGuess(value) {
+  if (input.disabled) return;
+  const query = normalize(value);
+  const options = searchCards(cards, value, new Set(game.guesses));
+  const exact = options.filter((card) => card.search.includes(query));
   let guess = selected || choices[active] || (exact.length === 1 ? exact[0] : null);
-  if (!guess && choices.length === 1 && !game.guesses.some((key) => byKey.get(key).search.includes(query))) {
-    guess = choices[0];
+  if (!guess && options.length === 1 && !game.guesses.some((key) => byKey.get(key).search.includes(query))) {
+    guess = options[0];
   }
   if (!guess || game.guesses.includes(guess.key)) {
-    live.textContent = "请从候选牌里选定一个形态。";
+    updateChoices(value);
+    if (choices.length) live.textContent = "点选一张候选牌，再提交猜测。";
     return;
+  }
+  if (composition) {
+    composition = null;
+    input.blur();
   }
   game.guesses.push(guess.key);
   renderGame();
   if (guess.key === game.answer.key) $("next").focus();
   else if (compactTouch.matches) input.blur();
   else input.focus();
+}
+
+submit.addEventListener("click", (event) => {
+  if (!composition || event.detail === 0) return;
+  event.preventDefault();
+  submitGuess(composition.query);
+});
+$("guess-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!composition) submitGuess(input.value);
 });
 
 $("next").addEventListener("click", () => {
@@ -235,21 +269,26 @@ $("share").addEventListener("click", async () => {
   }
 });
 
-try {
-  const [response, readings] = await Promise.all([
-    fetch("cards.json?v=2"),
-    fetch("pinyin.json?v=1").then((result) => result.ok ? result.json() : {}).catch(() => ({})),
-  ]);
-  if (!response.ok) throw new Error("Card data unavailable");
-  const data = await response.json();
-  cards = data.cards.map(unpack).sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.level - b.level);
-  for (const card of cards) indexCardNames(card, readings);
-  if (cards.length < 3) throw new Error("Card data incomplete");
-  byKey = new Map(cards.map((card) => [card.key, card]));
-  answers = answerCandidates(cards);
-  if (answers.length < 3) throw new Error("Not enough distinct answers");
-  startGame();
-} catch (error) {
-  live.textContent = "原版题库载入失败，请刷新页面重试。";
-  console.error(error);
+async function loadGame() {
+  try {
+    const pinyinRequest = fetch("pinyin.json?v=1").then((result) => result.ok ? result.json() : {}).catch(() => ({}));
+    const response = await fetch("cards.json?v=2");
+    if (!response.ok) throw new Error("Card data unavailable");
+    const data = await response.json();
+    cards = data.cards.map(unpack).sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.level - b.level);
+    for (const card of cards) indexCardNames(card, {});
+    if (cards.length < 3) throw new Error("Card data incomplete");
+    byKey = new Map(cards.map((card) => [card.key, card]));
+    answers = answerCandidates(cards);
+    if (answers.length < 3) throw new Error("Not enough distinct answers");
+    startGame();
+    const readings = await pinyinRequest;
+    for (const card of cards) indexCardNames(card, readings);
+    if (!selected && input.value) updateChoices(composition ? composition.query : input.value);
+  } catch (error) {
+    live.textContent = "原版题库载入失败，请刷新页面重试。";
+    console.error(error);
+  }
 }
+
+loadGame();
