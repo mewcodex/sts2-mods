@@ -93,18 +93,18 @@ tbody td { min-width: 3.5rem; vertical-align: middle; }
     font: inherit;
     font-size: 1rem;
   }
-  #mobile-clues { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .24rem; margin: .35rem 0 0; }
-  #mobile-clues > div { border-radius: .28rem; padding: .19rem .38rem; text-align: center; }
-  #mobile-clues dt { font-size: .69rem; line-height: 1.3; }
-  #mobile-clues dd { margin: 0; font-size: .83rem; font-weight: 650; line-height: 1.35; }
-  #mobile-clues > div:nth-child(n+7) {
+  #mobile-clues { display: grid; gap: .2rem; margin: .35rem 0 0; }
+  #mobile-clues > div {
     display: grid;
-    grid-column: 1 / -1;
-    grid-template-columns: 4.6rem minmax(0, 1fr);
-    align-items: baseline;
-    gap: .14rem;
-    text-align: left;
+    grid-template-columns: 5.3rem minmax(0, 1fr);
+    align-items: center;
+    gap: .25rem;
+    min-height: 2rem;
+    border-radius: .28rem;
+    padding: .18rem .5rem;
   }
+  #mobile-clues dt { font-size: .76rem; line-height: 1.3; }
+  #mobile-clues dd { margin: 0; text-align: right; font-size: .85rem; font-weight: 650; line-height: 1.3; }
 }
 @media (max-width: 44rem) and (orientation: portrait) and (max-height: 580px) {
   .game-wrap { padding-top: .35rem; }
