@@ -2,7 +2,7 @@
 
 [打开下载页](https://mewcodex.github.io/sts2-mods/)
 
-静态页面由 GitHub Pages 从 `main` 分支根目录发布。各模组的版本与安装链接维护在 `index.html`。主页提供 Steam 创意工坊订阅入口，地精小队通过本仓库的 [v0.114.0 发布页](https://github.com/mewcodex/sts2-mods/releases/tag/sts2-v0.114.0) 下载 ZIP。
+静态页面由 GitHub Pages 从 `main` 分支根目录发布。各模组的版本与 Steam 创意工坊订阅入口维护在 `index.html`。
 
 ## 卡牌编辑器
 
