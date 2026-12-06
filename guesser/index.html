@@ -6,8 +6,8 @@
   <meta name="description" content="根据图鉴类别、颜色、费用和牌面机制猜出杀戮尖塔 2 的原版卡牌。">
   <title>尖塔猜牌 · Alriph</title>
   <link rel="stylesheet" href="../style.css">
-  <link rel="stylesheet" href="game.css?v=6">
-  <script type="module" src="app.js?v=7"></script>
+  <link rel="stylesheet" href="game.css?v=7">
+  <script type="module" src="app.js?v=8"></script>
 </head>
 <body>
   <header class="top">
@@ -50,6 +50,7 @@
         <li class="exact">✓ 相同</li><li class="partial">≈ 有交集</li><li class="miss">× 不同</li>
         <li class="direction">↑ / ↓ 答案费用更高 / 更低</li>
       </ul>
+      <button class="action-help action-help-mobile" type="button" aria-expanded="false" aria-controls="action-info" disabled>描述动作</button>
     </div>
     <section class="mobile-board" aria-labelledby="board-title">
       <p class="mobile-empty" id="mobile-empty">猜一张牌开始。</p>
@@ -61,11 +62,15 @@
           <th scope="col">猜测卡牌</th><th scope="col">类别</th><th scope="col">颜色</th><th scope="col">能量费用</th>
           <th scope="col">辉星费用</th><th scope="col">类型</th><th scope="col">稀有度</th>
           <th scope="col">形态</th><th scope="col">固有关键词</th><th scope="col">状态与资源</th>
-          <th scope="col">描述动作</th>
+          <th scope="col"><button class="action-help" type="button" aria-expanded="false" aria-controls="action-info" disabled>描述动作</button></th>
         </tr></thead>
         <tbody id="board"><tr id="empty"><td colspan="11">猜一张牌开始。</td></tr></tbody>
       </table>
     </div>
+    <section id="action-info" class="action-info" aria-labelledby="action-info-title" hidden>
+      <h3 id="action-info-title">描述动作列表</h3>
+      <ul id="action-info-list"></ul>
+    </section>
   </main>
 </body>
 </html>

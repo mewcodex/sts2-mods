@@ -8,6 +8,8 @@ const board = $("board");
 const empty = $("empty");
 const live = $("status");
 const mobileRecord = $("mobile-record");
+const actionInfo = $("action-info");
+const actionHelpButtons = [...document.querySelectorAll(".action-help")];
 const clueNames = Array.from(document.querySelectorAll("thead th"), (heading) => heading.textContent).slice(1);
 const compactTouch = matchMedia("(max-width: 44rem) and (orientation: portrait) and (pointer: coarse)");
 let cards = [];
@@ -18,6 +20,82 @@ let choices = [];
 let selected = null;
 let active = -1;
 let composition = null;
+let actionInfoTrigger = null;
+let actionInfoPinned = false;
+let actionInfoCloseTimer;
+
+function closeActionInfo() {
+  clearTimeout(actionInfoCloseTimer);
+  actionInfoTrigger?.setAttribute("aria-expanded", "false");
+  actionInfoTrigger = null;
+  actionInfoPinned = false;
+  actionInfo.hidden = true;
+}
+
+function positionActionInfo() {
+  if (!actionInfoTrigger) return;
+  const anchor = actionInfoTrigger.getBoundingClientRect();
+  const scroller = actionInfoTrigger.closest(".table-scroll")?.getBoundingClientRect();
+  const viewport = document.documentElement;
+  if (!anchor.width || anchor.bottom < 0 || anchor.top > viewport.clientHeight ||
+      (scroller && (anchor.right <= scroller.left || anchor.left >= scroller.right))) {
+    closeActionInfo();
+    return;
+  }
+  const gap = 6;
+  const {width, height} = actionInfo.getBoundingClientRect();
+  const left = Math.min(Math.max(8, anchor.right - width), viewport.clientWidth - width - 8);
+  const top = anchor.bottom + gap + height <= viewport.clientHeight - 8 ? anchor.bottom + gap : anchor.top - height - gap;
+  actionInfo.style.left = left + "px";
+  actionInfo.style.top = Math.max(8, top) + "px";
+}
+
+function openActionInfo(button, pinned) {
+  clearTimeout(actionInfoCloseTimer);
+  actionInfoTrigger?.setAttribute("aria-expanded", "false");
+  actionInfoTrigger = button;
+  actionInfoPinned = pinned;
+  button.setAttribute("aria-expanded", "true");
+  actionInfo.hidden = false;
+  positionActionInfo();
+}
+
+function scheduleActionInfoClose() {
+  clearTimeout(actionInfoCloseTimer);
+  if (!actionInfoPinned) actionInfoCloseTimer = setTimeout(closeActionInfo, 150);
+}
+
+for (const button of actionHelpButtons) {
+  button.addEventListener("pointerenter", (event) => {
+    if (event.pointerType === "mouse" && !button.disabled && !actionInfoPinned) openActionInfo(button, false);
+  });
+  button.addEventListener("pointerleave", scheduleActionInfoClose);
+  button.addEventListener("click", () => {
+    if (actionInfoTrigger === button && actionInfoPinned) closeActionInfo();
+    else openActionInfo(button, true);
+  });
+}
+
+actionInfo.addEventListener("pointerenter", () => clearTimeout(actionInfoCloseTimer));
+actionInfo.addEventListener("pointerleave", scheduleActionInfoClose);
+document.addEventListener("pointerdown", (event) => {
+  if (actionInfoTrigger && !actionInfo.contains(event.target) && !actionInfoTrigger.contains(event.target)) closeActionInfo();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && actionInfoTrigger) closeActionInfo();
+});
+window.addEventListener("resize", positionActionInfo);
+window.addEventListener("scroll", positionActionInfo, true);
+
+function populateActionInfo() {
+  const labels = [...new Set(cards.flatMap((card) => card.actions))].sort((a, b) => a.localeCompare(b, "zh-CN"));
+  $("action-info-list").replaceChildren(...labels.map((label) => {
+    const item = document.createElement("li");
+    item.textContent = label;
+    return item;
+  }));
+  for (const button of actionHelpButtons) button.disabled = false;
+}
 
 function startGame() {
   const candidates = answers.filter((card) => !game || card.id !== game.answer.id);
@@ -272,12 +350,13 @@ $("share").addEventListener("click", async () => {
 async function loadGame() {
   try {
     const pinyinRequest = fetch("pinyin.json?v=1").then((result) => result.ok ? result.json() : {}).catch(() => ({}));
-    const response = await fetch("cards.json?v=3");
+    const response = await fetch("cards.json?v=4");
     if (!response.ok) throw new Error("Card data unavailable");
     const data = await response.json();
     cards = data.cards.map(unpack).sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.level - b.level);
     for (const card of cards) indexCardNames(card, {});
     if (cards.length < 3) throw new Error("Card data incomplete");
+    populateActionInfo();
     byKey = new Map(cards.map((card) => [card.key, card]));
     answers = answerCandidates(cards);
     if (answers.length < 3) throw new Error("Not enough distinct answers");
