@@ -272,7 +272,7 @@ $("share").addEventListener("click", async () => {
 async function loadGame() {
   try {
     const pinyinRequest = fetch("pinyin.json?v=1").then((result) => result.ok ? result.json() : {}).catch(() => ({}));
-    const response = await fetch("cards.json?v=2");
+    const response = await fetch("cards.json?v=3");
     if (!response.ok) throw new Error("Card data unavailable");
     const data = await response.json();
     cards = data.cards.map(unpack).sort((a, b) => a.name.localeCompare(b.name, "zh-CN") || a.level - b.level);
